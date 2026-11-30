@@ -112,9 +112,24 @@ async function shared(req,unlockOnly=false){
   }
   return p;
 }
+async function logActivity(projectId,kind,fileName='',unread=false){
+  // Activity is informational, not a financial or security audit log.
+  try{
+    await run('INSERT INTO activity(id,project_id,kind,file_name,created,unread) VALUES(?,?,?,?,?,?)',randomUUID(),projectId,kind,fileName,now(),Number(unread));
+    const old=await all('SELECT id FROM activity WHERE project_id=? ORDER BY created DESC,id DESC LIMIT 100 OFFSET 500',projectId);
+    for(const row of old)await run('DELETE FROM activity WHERE id=? AND project_id=?',row.id,projectId);
+  }catch(e){console.error('Activity write failed:',e.code||e.message);}
+}
+async function activityList(owner,projectId){
+  const where='p.owner=?'+(projectId?' AND p.id=?':'');
+  const args=projectId?[owner,projectId]:[owner];
+  const items=await all('SELECT a.id,a.project_id,p.title,a.kind,a.file_name,a.created,a.unread FROM activity a JOIN projects p ON p.id=a.project_id WHERE '+where+' ORDER BY a.created DESC,a.id DESC LIMIT 100',...args);
+  const unread=await query('SELECT COUNT(*) n FROM activity a JOIN projects p ON p.id=a.project_id WHERE '+where+' AND a.unread=1',...args);
+  return {items:items.map(x=>({...x,unread:!!x.unread,created:Number(x.created)})),unread:Number(unread.n)};
+}
 const decisionKinds=['approved','changes','pending'];
 async function fileFeedback(id){
-  const events=await all('SELECT id,page,actor,kind,message,resolved,created FROM feedback WHERE file_id=? ORDER BY created ASC,id ASC',id);
+  const events=await all('SELECT id,page,actor,kind,message,resolved,created,pin_x,pin_y FROM feedback WHERE file_id=? ORDER BY created ASC,id ASC',id);
   return {events:events.map(e=>({...e,resolved:!!e.resolved})),status:events.filter(e=>decisionKinds.includes(e.kind)).at(-1)?.kind||'pending'};
 }
 async function isLatest(f){const r=await query('SELECT MAX(version_no) n FROM files WHERE project=? AND COALESCE(version_group,id)=?',f.project,f.version_group||f.id);return Number(r.n)===Number(f.version_no);}
@@ -182,6 +197,17 @@ const app=http.createServer(async(req,res)=>{
       return json(res,{ok:true});
     }
     if(m==='GET'&&p==='/api/me'){const u=await user(req);return json(res,{...u,usedBytes:await usage(u.id),quotaBytes:QUOTA});}
+    if(p==='/api/activity'&&m==='GET'){
+      const u=await user(req),id=url.searchParams.get('project');
+      if(id)await owned(req,id);
+      return json(res,await activityList(u.id,id));
+    }
+    if(p==='/api/activity/read'&&m==='POST'){
+      const u=await user(req),b=await input(req);
+      if(!Array.isArray(b.ids)||b.ids.length<1||b.ids.length>100||b.ids.some(id=>typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id)))fail(400,'Некорректный список уведомлений');
+      for(const id of new Set(b.ids))await run('UPDATE activity SET unread=0 WHERE id=? AND project_id IN (SELECT id FROM projects WHERE owner=?)',id,u.id);
+      return json(res,{ok:true});
+    }
     if(p==='/api/projects'){
       const u=await user(req);
       if(m==='GET')return json(res,await Promise.all((await all('SELECT * FROM projects WHERE owner=? ORDER BY created DESC',u.id)).map(p=>project(p,true))));
@@ -214,7 +240,7 @@ const app=http.createServer(async(req,res)=>{
       await owned(req,f.project);
       await run('UPDATE projects SET released=0 WHERE id=?',f.project);
       await run('DELETE FROM files WHERE id=?',f.id);
-      await removeFolder(f.id);return json(res,{ok:true});
+      await removeFolder(f.id);await logActivity(f.project,'file_deleted',f.name);return json(res,{ok:true});
     }
     let a=/^\/api\/projects\/([a-f0-9-]{36})\/(share|release|revoke|files)$/.exec(p);
     if(a&&m==='POST'){
@@ -227,12 +253,13 @@ const app=http.createServer(async(req,res)=>{
         if(typeof pass!=='string'||pass.length>128||(pass!==''&&pass.length<8))fail(400,'Пароль ссылки: от 8 до 128 символов или пустое поле');
         const t=token(),expires=now()+hours*3600000;
         await run('UPDATE projects SET share_hash=?,expires=?,released=0,share_password=? WHERE id=?',hash(t),expires,pass?password(pass):null,proj.id);
-        return json(res,{token:t,expires});
+        await logActivity(proj.id,'link_created');return json(res,{token:t,expires});
       }
-      if(action==='revoke'){await run('UPDATE projects SET share_hash=NULL,expires=0,released=0,share_password=NULL WHERE id=?',proj.id);return json(res,{ok:true});}
+      if(action==='revoke'){await run('UPDATE projects SET share_hash=NULL,expires=0,released=0,share_password=NULL WHERE id=?',proj.id);await logActivity(proj.id,'link_revoked');return json(res,{ok:true});}
       if(action==='release'){
         const b=await input(req);if(typeof b.released!=='boolean')fail(400,'Некорректный статус');
-        await run('UPDATE projects SET released=? WHERE id=?',Number(b.released),proj.id);return json(res,{ok:true});
+        await run('UPDATE projects SET released=? WHERE id=?',Number(b.released),proj.id);
+        await logActivity(proj.id,b.released?'released':'locked');return json(res,{ok:true});
       }
       if(rendering>=2)fail(503,'Обработка занята. Повторите позже.');
       if((await query('SELECT count(*) n FROM files WHERE project=?',proj.id)).n>=20)fail(409,'Максимум 20 файлов');
@@ -268,6 +295,7 @@ const app=http.createServer(async(req,res)=>{
         if(await usage(proj.owner)+stored>QUOTA)fail(413,'Недостаточно места для оригинала и превью');
         await run('UPDATE projects SET released=0 WHERE id=?',proj.id);
         await run('INSERT INTO files(id,project,name,pages,bytes,stored_bytes,version_group,version_no) VALUES(?,?,?,?,?,?,?,?)',id,proj.id,name,pages,bytes.length,stored,group,version);
+        await logActivity(proj.id,version>1?'version_added':'file_added',name);
         return json(res,{id,name,pages,bytes:bytes.length,version_group:group,version_no:version,is_latest:true},201);
       }catch(e){await rm(dir,{recursive:true,force:true});throw e;}finally{rendering--;}
     }
@@ -285,7 +313,8 @@ const app=http.createServer(async(req,res)=>{
       if(m==='POST'&&!eventId){
         const kind=b.kind;
         if(!['comment',...decisionKinds].includes(kind))fail(400,'Некорректное действие');
-        let page=0,message='';
+        let page=0,message='',pinX=null,pinY=null;
+        if(b.pin!==undefined){if(kind!=='comment'||!b.pin||!Number.isInteger(b.pin.x)||!Number.isInteger(b.pin.y)||b.pin.x<0||b.pin.x>10000||b.pin.y<0||b.pin.y>10000)fail(400,'Некорректная точка замечания');pinX=b.pin.x;pinY=b.pin.y;}
         if(kind==='comment'){
           page=b.page;if(!Number.isInteger(page)||page<1||page>f.pages)fail(400,'Страница не найдена');
           message=text(b.message,2000);
@@ -299,7 +328,8 @@ const app=http.createServer(async(req,res)=>{
         if(Number(count.n)>=300)fail(409,'Достигнут лимит истории работы');
         const prev=await query('SELECT MAX(created) n FROM feedback WHERE file_id=?',id);
         const created=Math.max(now(),Number(prev.n||0)+1);
-        await run('INSERT INTO feedback(id,file_id,page,actor,kind,message,resolved,created) VALUES(?,?,?,?,?,?,?,?)',randomUUID(),id,page,mode,kind,message,0,created);
+        await run('INSERT INTO feedback(id,file_id,page,actor,kind,message,resolved,created,pin_x,pin_y) VALUES(?,?,?,?,?,?,?,?,?,?)',randomUUID(),id,page,mode,kind,message,0,created,pinX,pinY);
+        await logActivity(proj.id,mode+'_'+kind,f.name,mode==='shared');
         return json(res,await fileFeedback(id),201);
       }
       if(m==='PATCH'&&eventId){
@@ -308,6 +338,7 @@ const app=http.createServer(async(req,res)=>{
         const event=await query("SELECT id FROM feedback WHERE id=? AND file_id=? AND kind='comment'",eventId,id);
         if(!event)fail(404,'Комментарий не найден');
         await run('UPDATE feedback SET resolved=? WHERE id=? AND file_id=?',Number(b.resolved),eventId,id);
+        await logActivity(proj.id,b.resolved?'resolved':'reopened',f.name);
         return json(res,await fileFeedback(id));
       }
       fail(405,'Метод не поддерживается');
@@ -325,6 +356,7 @@ const app=http.createServer(async(req,res)=>{
       const proj=await shared(req);
       const result=await project(proj,false);
       await run('UPDATE projects SET view_count=view_count+1,last_view=? WHERE id=? AND share_hash=?',now(),proj.id,proj.share_hash);
+      await logActivity(proj.id,'viewed');
       return json(res,result);
     }
     a=/^\/api\/(owner|shared)\/files\/([a-f0-9-]{36})\/(preview\/(\d+)|original)$/.exec(p);
