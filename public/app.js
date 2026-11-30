@@ -103,7 +103,7 @@ async function refreshFeedback(){
   const v=view;if(!v)return;const seq=++feedbackSeq;$('#feedbackError').textContent='';try{const result=await api(feedbackPath(v));if(view!==v||seq!==feedbackSeq)return;const changed=JSON.stringify(feedbackData)!==JSON.stringify(result);if(feedbackData&&changed)feedbackDirty=true;feedbackData=result;if(changed)drawFeedback();}catch(e){if(view===v&&seq===feedbackSeq)$('#feedbackError').textContent=e.message;}
 }
 async function mutateFeedback(data,eventId){
-  const v=view;if(!v||feedbackBusy)return;feedbackBusy=true;$('#feedbackError').textContent='';const submit=$('#feedbackForm button');submit.disabled=true;
+  const v=view;if(!v||feedbackBusy)return;feedbackBusy=true;$('#feedbackError').textContent='';const submit=$('#feedbackForm button[type=submit]');submit.disabled=true;
   try{const result=await api(feedbackPath(v)+(eventId?'/'+eventId:''),eventId?'PATCH':'POST',data);if(view!==v)return;feedbackSeq++;feedbackData=result;feedbackDirty=true;$('#feedbackForm').reset();resetPin();drawFeedback();}
   catch(e){if(view===v)$('#feedbackError').textContent=e.message;}
   finally{feedbackBusy=false;submit.disabled=false;}

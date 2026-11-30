@@ -46,7 +46,7 @@ try{
   await review.locator('#viewerImage').click();
   await review.locator('#pinLayer .pin-draft').waitFor({state:'attached'});
   await review.locator('#feedbackForm textarea').fill('Измените заголовок');
-  await review.locator('#feedbackForm button').click();
+  await review.locator('#feedbackForm button[type=submit]').click();
   await review.locator('#feedbackEvents').getByText('Измените заголовок',{exact:true}).waitFor();
   await review.locator('#pinLayer .pin-open').waitFor({state:'attached'});
   await review.locator('#feedbackForm textarea').fill('Пожалуйста, исправьте');
