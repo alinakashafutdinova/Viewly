@@ -4,6 +4,7 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import net from 'node:net';
+import {randomUUID} from 'node:crypto';
 import path from 'node:path';
 import os from 'node:os';
 
@@ -12,7 +13,7 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
   const sock=net.createServer();sock.listen(0,'127.0.0.1');await once(sock,'listening');
   const port=sock.address().port;await new Promise(r=>sock.close(r));
   const python=process.env.PYTHON||path.resolve('.venv/bin/python');
-  const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',VIEWLY_DATA:dir,NODE_ENV:'test',PYTHON:python},stdio:'inherit'});
+  const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',VIEWLY_DATA:dir,NODE_ENV:'test',PYTHON:python,VIEWLY_QUOTA_BYTES:'300000'},stdio:'inherit'});
   const origin='http://127.0.0.1:'+port;
   const call=(p,method='GET',data,headers={})=>fetch(origin+p,{method,headers:{...(data!==undefined?{'Content-Type':'application/json'}:{}),...headers},...(data!==undefined?{body:JSON.stringify(data)}:{})});
   const status=async(p,expected,method='GET',data,headers={})=>{const r=await call(p,method,data,headers);assert.equal(r.status,expected,p+': '+(r.status!==expected?await r.text():''));return r;};
@@ -21,8 +22,9 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     for(let i=0;i<80;i++){try{ready=(await call('/api/health')).ok;if(ready)break;}catch{}await new Promise(r=>setTimeout(r,100));}
     assert.ok(ready,'server ready');
     const register=async(email)=>{const r=await status('/api/register',200,'POST',{email,password:'Strong-pass-123'});return {Cookie:r.headers.get('set-cookie').split(';')[0]};};
-    const owner=await register('a@example.test'),other=await register('b@example.test');
-    await status('/api/login',401,'POST',{email:'a@example.test',password:'Wrong-password-123'});
+    const email=randomUUID()+'@example.test';
+    const owner=await register(email),other=await register(randomUUID()+'@example.test');
+    await status('/api/login',401,'POST',{email,password:'Wrong-password-123'});
     await status('/api/projects',401);
     await status('/api/projects',403,'POST',{title:'x',client:'x'},{...owner,Origin:'https://other.invalid'});
     const p=await(await status('/api/projects',201,'POST',{title:'Design',client:'Client'},owner)).json();
@@ -54,6 +56,22 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     await status(original,403,'GET',undefined,{'X-Viewly-Share':newShare.token});
     await status(base+'/revoke',200,'POST',undefined,owner);
     await status('/api/shared',404,'GET',undefined,{'X-Viewly-Share':newShare.token});
+    await status(base,404,'PATCH',{title:'x',client:'x'},other);
+    await status(base,200,'PATCH',{title:'Updated',client:'Client 2'},owner);
+    const list=await(await status('/api/projects',200,'GET',undefined,owner)).json();
+    assert.equal(list[0].title,'Updated');
+    const before=await(await status('/api/me',200,'GET',undefined,owner)).json();
+    assert.ok(before.usedBytes>0);
+    const big=await fetch(origin+base+'/files',{method:'POST',headers:{...owner,'X-File-Name':'big.png'},body:Buffer.alloc(300001)});
+    assert.equal(big.status,413);
+    await status('/api/owner/files/'+image.meta.id,404,'DELETE',undefined,other);
+    await status('/api/owner/files/'+image.meta.id,200,'DELETE',undefined,owner);
+    await status('/api/owner/files/'+image.meta.id+'/original',404,'GET',undefined,owner);
+    assert.ok((await(await status('/api/me',200,'GET',undefined,owner)).json()).usedBytes<before.usedBytes);
+    await status(base,404,'DELETE',undefined,other);
+    await status(base,200,'DELETE',undefined,owner);
+    assert.equal((await(await status('/api/me',200,'GET',undefined,owner)).json()).usedBytes,0);
+    assert.deepEqual(await(await status('/api/projects',200,'GET',undefined,owner)).json(),[]);
     await status('/api/logout',200,'POST',undefined,owner);
     await status('/api/me',401,'GET',undefined,owner);
   }finally{child.kill();await once(child,'exit').catch(()=>{});await rm(dir,{recursive:true,force:true});}

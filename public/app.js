@@ -22,19 +22,22 @@ function fileCard(f,mode,released){
   actions.append(button('Просмотр',async()=>{await display();loaded=true;}));
   if(f.pages>1){actions.append(button('←',async()=>{if(loaded&&page>1){page--;await display();}}),count,button('→',async()=>{if(loaded&&page<f.pages){page++;await display();}}));}
   if(released||mode==='owner')actions.append(button('Скачать оригинал',async()=>{const u=await blob('/api/'+mode+'/files/'+f.id+'/original');const a=el('a');a.href=u;a.download=f.name;a.click();setTimeout(()=>{URL.revokeObjectURL(u);urls.delete(u);},30000);}));
+  if(mode==='owner')actions.append(button('Удалить файл',async()=>{if(confirm('Удалить этот файл без возможности восстановления?')){await api('/api/owner/files/'+f.id,'DELETE');await dashboard();}}));
   return n;
 }
 async function dashboard(){
-  const u=await api('/api/me');show('dashboard');$('#account').textContent=u.email;
+  const u=await api('/api/me');show('dashboard');$('#account').textContent=u.email+' · Хранилище: '+(u.usedBytes/1048576).toFixed(2)+' / '+(u.quotaBytes/1048576).toFixed(0)+' МБ';
   const projects=await api('/api/projects');cleanup();const list=$('#projects');list.replaceChildren();
   if(!projects.length)list.append(el('p','Создайте первый проект, чтобы поделиться работой.'));
   for(const p of projects){
     const c=el('article',undefined,'project'),actions=el('div',undefined,'actions'),files=el('div',undefined,'files');
     c.append(el('h3',p.title),el('p','Клиент: '+p.client),el('span',p.released?'Исходники открыты':'Только превью','status'),el('p',p.expires>Date.now()?'Ссылка активна до '+new Date(p.expires).toLocaleString():'Активной ссылки нет'),actions);
     const base='/api/projects/'+p.id;
-    actions.append(button('Создать ссылку на 24 ч',async()=>{
-      const r=await api(base+'/share','POST',{hours:24});const url=location.origin+'/#share='+r.token;await dashboard();notice('Ссылка для клиента (предыдущая отозвана):\n'+url);try{await navigator.clipboard.writeText(url);notice('Ссылка скопирована:\n'+url);}catch{}
+    const duration=el('select');duration.setAttribute('aria-label','Срок действия ссылки');for(const h of [1,24,72,168]){const opt=el('option',h===168?'7 дней':h+' ч');opt.value=h;opt.selected=h===24;duration.append(opt);}actions.append(duration);
+    actions.append(button('Создать ссылку',async()=>{
+      const r=await api(base+'/share','POST',{hours:Number(duration.value)});const url=location.origin+'/#share='+r.token;await dashboard();notice('Ссылка для клиента (предыдущая отозвана):\n'+url);try{await navigator.clipboard.writeText(url);notice('Ссылка скопирована:\n'+url);}catch{}
     }),button('Отозвать ссылку',async()=>{await api(base+'/revoke','POST');await dashboard();}),button(p.released?'Закрыть исходники':'Открыть исходники',async()=>{if(!p.released&&!confirm('Разрешить скачивание оригиналов всем, у кого есть действующая ссылка?'))return;await api(base+'/release','POST',{released:!p.released});await dashboard();}));
+    actions.append(button('Редактировать',async()=>{const title=prompt('Название проекта',p.title);if(title===null)return;const client=prompt('Имя заказчика',p.client);if(client===null)return;await api(base,'PATCH',{title,client});await dashboard();}),button('Удалить проект',async()=>{if(confirm('Удалить проект, файлы и ссылку без возможности восстановления?')){await api(base,'DELETE');await dashboard();}}));
     const form=el('form'),label=el('label','PDF, PNG или JPEG · до 20 МБ'),input=el('input');input.type='file';input.accept='.pdf,.png,.jpg,.jpeg';input.required=true;label.append(input);const submit=el('button','Загрузить работу');form.append(label,submit);
     form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;notice('Обработка файла…');try{const f=input.files[0];await request(base+'/files',{method:'POST',headers:{'X-File-Name':encodeURIComponent(f.name),'Content-Type':'application/octet-stream'},body:f});await dashboard();notice('Файл загружен.');}catch(e){notice(e.message);}finally{submit.disabled=false;}};
     c.append(form,files);for(const f of p.files)files.append(fileCard(f,'owner',true));list.append(c);

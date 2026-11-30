@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { DatabaseSync } from 'node:sqlite';
+import { openDatabase } from './db.mjs';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { mkdir, writeFile, readdir, rm, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
@@ -12,25 +12,17 @@ import { fileURLToPath } from 'node:url';
 const root=path.dirname(fileURLToPath(import.meta.url));
 const data=path.resolve(process.env.VIEWLY_DATA || path.join(root,'data'));
 await mkdir(data,{recursive:true,mode:0o700});
-const db=new DatabaseSync(path.join(data,'viewly.sqlite'));
-db.exec(`
-PRAGMA foreign_keys=ON;
-PRAGMA journal_mode=WAL;
-PRAGMA busy_timeout=5000;
-CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, password TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id), title TEXT NOT NULL, client TEXT NOT NULL, share_hash TEXT UNIQUE, expires INTEGER NOT NULL DEFAULT 0, released INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, name TEXT NOT NULL, pages INTEGER NOT NULL, bytes INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS projects_owner ON projects(owner);
-CREATE INDEX IF NOT EXISTS files_project ON files(project);
-`);
+const {query,all,run,close}=await openDatabase(data);
 const now=()=>Date.now();
 const token=()=>randomBytes(32).toString('base64url');
 const hash=t=>createHash('sha256').update(t).digest('hex');
-const query=(s,...a)=>db.prepare(s).get(...a);
-const all=(s,...a)=>db.prepare(s).all(...a);
-const run=(s,...a)=>db.prepare(s).run(...a);
 const MAX=20*1024*1024;
+const QUOTA=Number(process.env.VIEWLY_QUOTA_BYTES||100*1024*1024);
+if(!Number.isSafeInteger(QUOTA)||QUOTA<1)throw Error('Invalid VIEWLY_QUOTA_BYTES');
+const busyOwners=new Set();
+function lock(owner){if(busyOwners.has(owner))fail(409,'Другая операция с проектом ещё выполняется');busyOwners.add(owner);return ()=>busyOwners.delete(owner);}
+async function usage(owner){const r=await query('SELECT COALESCE(SUM(files.stored_bytes),0) n FROM files JOIN projects ON projects.id=files.project WHERE projects.owner=?',owner);return Number(r.n);}
+async function removeFolder(id){try{await rm(folder(id),{recursive:true,force:true});}catch(e){console.error('Storage cleanup failed for',id,e.code);}}
 const TTL=7*24*3600*1000;
 const secure=process.env.NODE_ENV==='production';
 if(secure && !process.env.VIEWLY_ORIGIN) throw Error('VIEWLY_ORIGIN is required in production');
@@ -66,30 +58,30 @@ function matches(p,stored){
   return a.length===b.length&&timingSafeEqual(a,b);
 }
 function cookie(req){return /(?:^|;\s*)viewly=([A-Za-z0-9_-]{43})(?:;|$)/.exec(req.headers.cookie||'')?.[1];}
-function session(res,id){
+async function session(res,id){
   const t=token();
-  run('DELETE FROM sessions WHERE expires<?',now());
-  run('INSERT INTO sessions VALUES(?,?,?)',hash(t),id,now()+TTL);
+  await run('DELETE FROM sessions WHERE expires<?',now());
+  await run('INSERT INTO sessions VALUES(?,?,?)',hash(t),id,now()+TTL);
   res.setHeader('Set-Cookie','viewly='+t+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800'+(secure?'; Secure':''));
 }
-function user(req){
+async function user(req){
   const t=cookie(req);
   if(!t)fail(401,'Войдите в аккаунт');
-  const u=query('SELECT users.id, email FROM sessions JOIN users ON users.id=sessions.user_id WHERE hash=? AND expires>?',hash(t),now());
+  const u=await query('SELECT users.id, email FROM sessions JOIN users ON users.id=sessions.user_id WHERE hash=? AND expires>?',hash(t),now());
   if(!u)fail(401,'Войдите в аккаунт');return u;
 }
-function owned(req,id){
-  const u=user(req);
-  const p=query('SELECT * FROM projects WHERE id=? AND owner=?',id,u.id);
+async function owned(req,id){
+  const u=await user(req);
+  const p=await query('SELECT * FROM projects WHERE id=? AND owner=?',id,u.id);
   if(!p)fail(404,'Проект не найден');return p;
 }
-function shared(req){
+async function shared(req){
   const t=req.headers['x-viewly-share'];
   if(typeof t!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(t))fail(404,'Ссылка недействительна');
-  const p=query('SELECT * FROM projects WHERE share_hash=? AND expires>?',hash(t),now());
+  const p=await query('SELECT * FROM projects WHERE share_hash=? AND expires>?',hash(t),now());
   if(!p)fail(404,'Ссылка истекла или отозвана');return p;
 }
-function project(p){return {id:p.id,title:p.title,client:p.client,expires:p.expires,released:!!p.released,created:p.created,files:all('SELECT id,name,pages,bytes FROM files WHERE project=?',p.id)};}
+async function project(p){return {id:p.id,title:p.title,client:p.client,expires:p.expires,released:!!p.released,created:p.created,files:await all('SELECT id,name,pages,bytes FROM files WHERE project=?',p.id)};}
 function folder(id){return path.join(data,id);}
 async function send(res,file,type,disposition){
   const info=await stat(file).catch(()=>null);
@@ -103,6 +95,7 @@ const app=http.createServer(async(req,res)=>{
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Frame-Options','DENY');
   res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  let unlock;
   try{
     const url=new URL(req.url,'http://localhost'),p=url.pathname,m=req.method;
     const ip=req.socket.remoteAddress||'unknown';
@@ -115,61 +108,86 @@ const app=http.createServer(async(req,res)=>{
     if(m==='GET'&&p==='/')return await send(res,path.join(root,'public','index.html'),'text/html; charset=utf-8');
     if(m==='GET'&&p==='/app.js')return await send(res,path.join(root,'public','app.js'),'text/javascript; charset=utf-8');
     if(m==='GET'&&p==='/style.css')return await send(res,path.join(root,'public','style.css'),'text/css; charset=utf-8');
-    if(m==='GET'&&p==='/api/health')return json(res,{ok:true});
+    if(m==='GET'&&p==='/api/health'){await query('SELECT 1 AS ok');return json(res,{ok:true});}
     if(m==='POST'&&(p==='/api/register'||p==='/api/login')){
       limit('auth:'+ip,12,300000);
       const b=await input(req),email=text(b.email,254).toLowerCase(),pass=b.password;
       if(typeof pass!=='string'||pass.length>128)fail(400,'Некорректный пароль');
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||pass.length<12)fail(400,'Введите email и пароль от 12 символов');
       if(p.endsWith('register')){
-        if(query('SELECT id FROM users WHERE email=?',email))fail(409,'Аккаунт уже существует');
-        const id=randomUUID();run('INSERT INTO users VALUES(?,?,?)',id,email,password(pass));session(res,id);
+        if(await query('SELECT id FROM users WHERE email=?',email))fail(409,'Аккаунт уже существует');
+        const id=randomUUID();try{await run('INSERT INTO users VALUES(?,?,?)',id,email,password(pass));}catch(e){if(e.code==='ER_DUP_ENTRY'||String(e.message).includes('UNIQUE constraint failed'))fail(409,'Аккаунт уже существует');throw e;}await session(res,id);
       }else{
-        const u=query('SELECT * FROM users WHERE email=?',email);
+        const u=await query('SELECT * FROM users WHERE email=?',email);
         const valid=matches(pass,u?.password||('0'.repeat(32)+':'+'0'.repeat(128)));
-        if(!u||!valid)fail(401,'Неверный email или пароль');session(res,u.id);
+        if(!u||!valid)fail(401,'Неверный email или пароль');await session(res,u.id);
       }
       return json(res,{email});
     }
     if(m==='POST'&&p==='/api/logout'){
-      const t=cookie(req);if(t)run('DELETE FROM sessions WHERE hash=?',hash(t));
+      const t=cookie(req);if(t)await run('DELETE FROM sessions WHERE hash=?',hash(t));
       res.setHeader('Set-Cookie','viewly=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+(secure?'; Secure':''));
       return json(res,{ok:true});
     }
-    if(m==='GET'&&p==='/api/me')return json(res,user(req));
+    if(m==='GET'&&p==='/api/me'){const u=await user(req);return json(res,{...u,usedBytes:await usage(u.id),quotaBytes:QUOTA});}
     if(p==='/api/projects'){
-      const u=user(req);
-      if(m==='GET')return json(res,all('SELECT * FROM projects WHERE owner=? ORDER BY created DESC',u.id).map(project));
+      const u=await user(req);
+      if(m==='GET')return json(res,await Promise.all((await all('SELECT * FROM projects WHERE owner=? ORDER BY created DESC',u.id)).map(project)));
       if(m==='POST'){
+        unlock=lock(u.id);
         const b=await input(req),id=randomUUID(),title=text(b.title),client=text(b.client);
-        if(query('SELECT count(*) n FROM projects WHERE owner=?',u.id).n>=100)fail(409,'Достигнут лимит проектов');
-        run('INSERT INTO projects(id,owner,title,client,created) VALUES(?,?,?,?,?)',id,u.id,title,client,now());
-        return json(res,project(owned(req,id)),201);
+        if((await query('SELECT count(*) n FROM projects WHERE owner=?',u.id)).n>=100)fail(409,'Достигнут лимит проектов');
+        await run('INSERT INTO projects(id,owner,title,client,created) VALUES(?,?,?,?,?)',id,u.id,title,client,now());
+        return json(res,await project(await owned(req,id)),201);
       }
+    }
+    let edit=/^\/api\/projects\/([a-f0-9-]{36})$/.exec(p);
+    if(edit&&['PATCH','DELETE'].includes(m)){
+      const u=await user(req);unlock=lock(u.id);
+      const proj=await owned(req,edit[1]);
+      if(m==='PATCH'){
+        const b=await input(req);
+        await run('UPDATE projects SET title=?,client=? WHERE id=?',text(b.title),text(b.client),proj.id);
+        return json(res,await project(await owned(req,proj.id)));
+      }
+      const files=await all('SELECT id FROM files WHERE project=?',proj.id);
+      await run('DELETE FROM projects WHERE id=?',proj.id);
+      for(const f of files)await removeFolder(f.id);
+      return json(res,{ok:true});
+    }
+    edit=/^\/api\/owner\/files\/([a-f0-9-]{36})$/.exec(p);
+    if(edit&&m==='DELETE'){
+      const u=await user(req);unlock=lock(u.id);
+      const f=await query('SELECT * FROM files WHERE id=?',edit[1]);if(!f)fail(404,'Файл не найден');
+      await owned(req,f.project);
+      await run('DELETE FROM files WHERE id=?',f.id);
+      await removeFolder(f.id);return json(res,{ok:true});
     }
     let a=/^\/api\/projects\/([a-f0-9-]{36})\/(share|release|revoke|files)$/.exec(p);
     if(a&&m==='POST'){
-      const proj=owned(req,a[1]),action=a[2];
+      const u=await user(req);unlock=lock(u.id);
+      const proj=await owned(req,a[1]),action=a[2];
       if(action==='share'){
         const b=await input(req),hours=b.hours;
         if(!Number.isInteger(hours)||hours<1||hours>168)fail(400,'Срок ссылки: от 1 до 168 часов');
         const t=token(),expires=now()+hours*3600000;
-        run('UPDATE projects SET share_hash=?,expires=?,released=0 WHERE id=?',hash(t),expires,proj.id);
+        await run('UPDATE projects SET share_hash=?,expires=?,released=0 WHERE id=?',hash(t),expires,proj.id);
         return json(res,{token:t,expires});
       }
-      if(action==='revoke'){run('UPDATE projects SET share_hash=NULL,expires=0,released=0 WHERE id=?',proj.id);return json(res,{ok:true});}
+      if(action==='revoke'){await run('UPDATE projects SET share_hash=NULL,expires=0,released=0 WHERE id=?',proj.id);return json(res,{ok:true});}
       if(action==='release'){
         const b=await input(req);if(typeof b.released!=='boolean')fail(400,'Некорректный статус');
-        run('UPDATE projects SET released=? WHERE id=?',Number(b.released),proj.id);return json(res,{ok:true});
+        await run('UPDATE projects SET released=? WHERE id=?',Number(b.released),proj.id);return json(res,{ok:true});
       }
       if(rendering>=2)fail(503,'Обработка занята. Повторите позже.');
-      if(query('SELECT count(*) n FROM files WHERE project=?',proj.id).n>=20)fail(409,'Максимум 20 файлов');
+      if((await query('SELECT count(*) n FROM files WHERE project=?',proj.id)).n>=20)fail(409,'Максимум 20 файлов');
       let name;try{name=text(decodeURIComponent(String(req.headers['x-file-name']||'')),200);}catch(e){if(e.status)throw e;fail(400,'Некорректное имя файла');}
       if(/[\x00-\x1f\/\\]/.test(name))fail(400,'Недопустимое имя файла');
       const id=randomUUID(),dir=folder(id);
       rendering++;
       try{
         const bytes=await body(req,MAX);if(!bytes.length)fail(400,'Пустой файл');
+        if(await usage(proj.owner)+bytes.length>QUOTA)fail(413,'Недостаточно места в хранилище');
         await mkdir(dir,{mode:0o700});
         await writeFile(path.join(dir,'original'),bytes,{mode:0o600});
         let pages;
@@ -180,16 +198,19 @@ const app=http.createServer(async(req,res)=>{
           if(!Array.from({length:pages},(_,i)=>String(i+1)+'.jpg').every(n=>rendered.includes(n)))throw Error('Missing pages');
         }catch{fail(422,'Не удалось обработать файл. Поддерживаются PDF, PNG и JPEG.');}
         if(!Number.isInteger(pages)||pages<1||pages>30)fail(422,'Некорректное количество страниц');
-        if(query('SELECT count(*) n FROM files WHERE project=?',proj.id).n>=20)fail(409,'Максимум 20 файлов');
-        run('INSERT INTO files VALUES(?,?,?,?,?)',id,proj.id,name,pages,bytes.length);
+        if((await query('SELECT count(*) n FROM files WHERE project=?',proj.id)).n>=20)fail(409,'Максимум 20 файлов');
+        let stored=0;for(const entry of await readdir(dir))stored+=(await stat(path.join(dir,entry))).size;
+        if(await usage(proj.owner)+stored>QUOTA)fail(413,'Недостаточно места для оригинала и превью');
+        await run('UPDATE projects SET released=0 WHERE id=?',proj.id);
+        await run('INSERT INTO files(id,project,name,pages,bytes,stored_bytes) VALUES(?,?,?,?,?,?)',id,proj.id,name,pages,bytes.length,stored);
         return json(res,{id,name,pages,bytes:bytes.length},201);
       }catch(e){await rm(dir,{recursive:true,force:true});throw e;}finally{rendering--;}
     }
-    if(m==='GET'&&p==='/api/shared')return json(res,project(shared(req)));
+    if(m==='GET'&&p==='/api/shared')return json(res,await project(await shared(req)));
     a=/^\/api\/(owner|shared)\/files\/([a-f0-9-]{36})\/(preview\/(\d+)|original)$/.exec(p);
     if(m==='GET'&&a){
-      const f=query('SELECT * FROM files WHERE id=?',a[2]);if(!f)fail(404,'Файл не найден');
-      const proj=a[1]==='owner'?owned(req,f.project):shared(req);
+      const f=await query('SELECT * FROM files WHERE id=?',a[2]);if(!f)fail(404,'Файл не найден');
+      const proj=a[1]==='owner'?await owned(req,f.project):await shared(req);
       if(proj.id!==f.project)fail(404,'Файл не найден');
       if(a[3]==='original'){
         if(a[1]==='shared'&&!proj.released)fail(403,'Исходник ещё не открыт');
@@ -203,8 +224,9 @@ const app=http.createServer(async(req,res)=>{
     if(res.headersSent){res.destroy();return;}
     if(!e.status)console.error('Request error:',e.message);
     json(res,{error:e.status?e.message:'Внутренняя ошибка'},e.status||500);
-  }
+  }finally{unlock?.();}
 });
 app.requestTimeout=90000;
 app.headersTimeout=15000;
 app.listen(Number(process.env.PORT||3000),process.env.HOST||'127.0.0.1',()=>console.log('Viewly started'));
+for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>app.close(async()=>{await close();process.exit(0);}));

@@ -1,0 +1,34 @@
+import { readdir, stat } from 'node:fs/promises';
+import path from 'node:path';
+
+export async function openDatabase(data){
+  if(process.env.DATABASE_URL){
+    const {createPool}=await import('mysql2/promise');
+    const url=new URL(process.env.DATABASE_URL);
+    if(url.protocol!=='mysql:'||!url.pathname.slice(1))throw Error('Invalid DATABASE_URL');
+    const pool=createPool({host:url.hostname,port:Number(url.port||3306),user:decodeURIComponent(url.username),password:decodeURIComponent(url.password),database:decodeURIComponent(url.pathname.slice(1)),charset:'utf8mb4',connectionLimit:10,queueLimit:100,waitForConnections:true,connectTimeout:10000});
+    try{
+      for(const ddl of `CREATE TABLE IF NOT EXISTS users(id CHAR(36) PRIMARY KEY, email VARCHAR(254) UNIQUE NOT NULL, password VARCHAR(200) NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions(hash CHAR(64) PRIMARY KEY, user_id CHAR(36) NOT NULL, expires BIGINT NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE, INDEX sessions_expires(expires));
+CREATE TABLE IF NOT EXISTS projects(id CHAR(36) PRIMARY KEY, owner CHAR(36) NOT NULL, title VARCHAR(160) NOT NULL, client VARCHAR(160) NOT NULL, share_hash CHAR(64) UNIQUE, expires BIGINT NOT NULL DEFAULT 0, released TINYINT NOT NULL DEFAULT 0, created BIGINT NOT NULL, FOREIGN KEY (owner) REFERENCES users(id), INDEX projects_owner(owner,created));
+CREATE TABLE IF NOT EXISTS files(id CHAR(36) PRIMARY KEY, project CHAR(36) NOT NULL, name VARCHAR(200) NOT NULL, pages INT NOT NULL, bytes BIGINT NOT NULL, stored_bytes BIGINT NOT NULL, FOREIGN KEY (project) REFERENCES projects(id) ON DELETE CASCADE, INDEX files_project(project));`.split(';').filter(x=>x.trim()))await pool.query(ddl);
+    }catch(e){await pool.end();throw e;}
+    const all=async(s,...a)=>(await pool.execute(s,a))[0];
+    return {all,query:async(s,...a)=>(await all(s,...a))[0],run:all,close:()=>pool.end()};
+  }
+  const {DatabaseSync}=await import('node:sqlite');
+  const db=new DatabaseSync(path.join(data,'viewly.sqlite'));
+  db.exec(`PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
+CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, password TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id), title TEXT NOT NULL, client TEXT NOT NULL, share_hash TEXT UNIQUE, expires INTEGER NOT NULL DEFAULT 0, released INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, name TEXT NOT NULL, pages INTEGER NOT NULL, bytes INTEGER NOT NULL, stored_bytes INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS projects_owner ON projects(owner);
+CREATE INDEX IF NOT EXISTS files_project ON files(project);`);
+  if(!db.prepare('PRAGMA table_info(files)').all().some(c=>c.name==='stored_bytes'))db.exec('ALTER TABLE files ADD COLUMN stored_bytes INTEGER NOT NULL DEFAULT 0');
+  for(const f of db.prepare('SELECT id,bytes FROM files WHERE stored_bytes=0').all()){
+    let size=0;try{for(const entry of await readdir(path.join(data,f.id)))size+=(await stat(path.join(data,f.id,entry))).size;}catch{size=f.bytes;}
+    db.prepare('UPDATE files SET stored_bytes=? WHERE id=?').run(Math.max(f.bytes,size),f.id);
+  }
+  return {query:async(s,...a)=>db.prepare(s).get(...a),all:async(s,...a)=>db.prepare(s).all(...a),run:async(s,...a)=>db.prepare(s).run(...a),close:async()=>db.close()};
+}
