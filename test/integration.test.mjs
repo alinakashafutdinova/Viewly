@@ -33,8 +33,15 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     assert.deepEqual(await(await status('/api/projects',200,'GET',undefined,other)).json(),[]);
     await status(base+'/release',404,'POST',{released:true},other);
     execFileSync(python,['-c','from PIL import Image; import fitz,sys; from pathlib import Path; p=Path(sys.argv[1]); Image.new("RGB",(640,480),"white").save(p/"sample.png"); d=fitz.open(); d.new_page(); d.new_page(); d.save(p/"sample.pdf")',dir]);
-    const upload=async(name,expected)=>{const bytes=await readFile(path.join(dir,name));const r=await fetch(origin+base+'/files',{method:'POST',headers:{...owner,'X-File-Name':name,'Content-Type':'application/octet-stream'},body:bytes});assert.equal(r.status,expected,r.status===expected?'':await r.text());return {bytes,meta:await r.json()};};
+    const upload=async(name,expected,options={})=>{const bytes=await readFile(path.join(dir,name));const r=await fetch(origin+base+'/files',{method:'POST',headers:{...owner,'X-File-Name':name,'Content-Type':'application/octet-stream',...options},body:bytes});assert.equal(r.status,expected,r.status===expected?'':await r.text());return {bytes,meta:await r.json()};};
     const image=await upload('sample.png',201),pdf=await upload('sample.pdf',201);
+    await upload('sample.png',400,{'X-Viewly-Quality':'invalid'});
+    const webpPath=path.join(dir,'sample.webp');
+    execFileSync(python,['-c','from PIL import Image; import sys; Image.new("RGB",(640,480),"white").save(sys.argv[1])',webpPath]);
+    const webp=await upload('sample.webp',201,{'X-Viewly-Quality':'compact','X-Viewly-Opacity':'strong','X-Viewly-Watermark':encodeURIComponent('Клиент')});
+    assert.equal(webp.meta.pages,1);
+    await status('/api/owner/files/'+webp.meta.id+'/preview/1',200,'GET',undefined,owner);
+    await status('/api/owner/files/'+webp.meta.id,200,'DELETE',undefined,owner);
     assert.equal(image.meta.pages,1);assert.equal(pdf.meta.pages,2);
     const t=await(await status(base+'/share',200,'POST',{hours:24},owner)).json();
     const sh={'X-Viewly-Share':t.token};

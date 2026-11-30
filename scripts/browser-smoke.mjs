@@ -30,8 +30,8 @@ try{
   await page.locator('.project summary').click();await page.locator('.dropzone input').setInputFiles(path.join(dir,'sample.pdf'));await page.locator('.dropzone button').click();
   await page.locator('.file strong').filter({hasText:'sample.pdf'}).waitFor({state:'visible',timeout:60000});
   await page.getByRole('button',{name:'Просмотр',exact:true}).click();await page.locator('#viewerImage').waitFor({state:'visible'});assert.equal(await page.locator('#pageCount').textContent(),'1 / 2');
-  await page.locator('#nextPage').click();await page.locator('#viewerImage').waitFor({state:'visible'});assert.equal(await page.locator('#pageCount').textContent(),'2 / 2');
-  await page.locator('#zoomIn').click();assert.equal(await page.locator('#zoomReset').textContent(),'125%');await page.locator('#viewer [data-close=viewer]').click();
+  await page.locator('#viewerThumbs button[data-page="2"]').click();await page.locator('#viewerImage').waitFor({state:'visible'});assert.equal(await page.locator('#pageCount').textContent(),'2 / 2');
+  await page.locator('#fullScreen').click();assert.ok(await page.locator('#viewer').evaluate(e=>e.classList.contains('full-view')));await page.locator('#zoomIn').click();assert.equal(await page.locator('#zoomReset').textContent(),'125%');await page.locator('#viewer [data-close=viewer]').click();
   await page.getByRole('button',{name:'Поделиться',exact:true}).click();await page.locator('#shareForm button').click();await page.locator('#shareResult').waitFor({state:'visible'});const url=await page.locator('#shareUrl').inputValue();assert.ok(url.includes('#share='));
   await page.locator('#shareDialog [data-close=shareDialog]').click();
   const client=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});const review=await client.newPage();review.on('pageerror',e=>errors.push(e.message));await review.goto(url);await review.locator('#reviewFiles .file').waitFor();assert.equal(await review.getByRole('button',{name:'Скачать',exact:true}).count(),0);

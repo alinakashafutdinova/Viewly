@@ -110,11 +110,14 @@ with source.open("rb") as stream:
     signature = stream.read(8)
 if extension in (".docx", ".pptx"):
     office(extension)
-elif signature.startswith(b"%PDF-"):
+elif extension == ".pdf" or not extension and signature.startswith(b"%PDF-"):
+    if not signature.startswith(b"%PDF-"):
+        raise ValueError("Invalid PDF signature")
     pdf(source)
 else:
     with Image.open(source) as im:
-        if im.format not in ("PNG", "JPEG", "WEBP") or getattr(im, "n_frames", 1) != 1:
+        expected = {".png":"PNG", ".jpg":"JPEG", ".jpeg":"JPEG", ".webp":"WEBP"}.get(extension)
+        if im.format not in ("PNG", "JPEG", "WEBP") or (expected and im.format != expected) or getattr(im, "n_frames", 1) != 1:
             raise ValueError("Unsupported image")
         im.load()
         save(im, 1)
