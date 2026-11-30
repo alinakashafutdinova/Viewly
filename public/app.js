@@ -15,7 +15,7 @@ async function request(path,opts={}){
   if(!r.ok){let msg='Ошибка запроса: '+r.status;try{msg=(await r.json()).error||msg;}catch{}throw Object.assign(Error(msg),{status:r.status});}return r;
 }
 async function api(path,method='GET',data){return(await request(path,{method,...(data!==undefined?{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})})).json();}
-function show(id){$('#portfolioButton').hidden=id!=='dashboard'&&id!=='portfolioEditor';$('#activityButton').hidden=id!=='dashboard'&&id!=='portfolioEditor';for(const x of ['welcome','auth','dashboard','review','portfolioEditor'])$('#'+x).hidden=x!==id;$('#logout').hidden=id!=='dashboard'&&id!=='portfolioEditor';$('#headerAuth').hidden=id!=='welcome';$('#headerLabel').textContent=id==='portfolioEditor'?'Конструктор портфолио':id==='dashboard'?'Рабочее пространство':id==='review'?'Приватный просмотр':'Пространство для творчества';}
+function show(id){const workspace=['dashboard','portfolioEditor','crm'].includes(id);for(const x of ['crmButton','portfolioButton','activityButton','logout'])$('#'+x).hidden=!workspace;for(const x of ['welcome','auth','dashboard','review','portfolioEditor','crm'])$('#'+x).hidden=x!==id;$('#headerAuth').hidden=id!=='welcome';$('#headerLabel').textContent=id==='crm'?'Клиенты и сделки':id==='portfolioEditor'?'Конструктор портфолио':id==='dashboard'?'Рабочее пространство':id==='review'?'Приватный просмотр':'Пространство для творчества';}
 function theme(mode){document.documentElement.dataset.theme=mode;$('#theme').textContent=mode==='dark'?'Светлая тема':'Тёмная тема';try{localStorage.setItem('viewly-theme',mode);}catch{}}
 let saved;try{saved=localStorage.getItem('viewly-theme');}catch{}theme(saved==='dark'||saved!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
 $('#theme').onclick=()=>theme(document.documentElement.dataset.theme==='dark'?'light':'dark');
@@ -176,7 +176,7 @@ async function refreshReview(){
 $('#unlockForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;$('#unlockError').textContent='';try{const r=await api('/api/shared/unlock','POST',{password:e.target.elements.password.value});accessGrant=r.access;e.target.reset();await refreshReview();}catch(e){$('#unlockError').textContent=e.message;}finally{b.disabled=false;}};
 async function init(){if(share){show('review');$('#reviewTitle').textContent='Загрузка проекта…';await refreshReview();return;}try{capabilities=await api('/api/capabilities');await dashboard();}catch(e){show('welcome');if(e.status!==401)notice('Не удалось загрузить рабочее пространство: '+e.message);}}
 setInterval(()=>{if(!document.hidden&&view&&!$('#feedbackPanel').hidden&&!feedbackBusy)refreshFeedback();},15000);
-setInterval(()=>{if(!document.hidden&&(!$('#dashboard').hidden||!$('#portfolioEditor').hidden))refreshActivity();},30000);
+setInterval(()=>{if(!document.hidden&&(!$('#dashboard').hidden||!$('#portfolioEditor').hidden||!$('#crm').hidden))refreshActivity();},30000);
 let portfolioImages=[],portfolioPublished=false,publishedSlug='',portfolioDirty=false,hasDraft=false;
 const sectionNames={work:'Работы',services:'Услуги',reviews:'Отзывы',contact:'Контакты'};
 let sectionOrder=Object.keys(sectionNames);
@@ -217,4 +217,44 @@ pf.oninput=()=>{portfolioDirty=true;previewPortfolio();};
 pf.onsubmit=async e=>{e.preventDefault();const publish=e.submitter?.value==='publish';if(publish&&!await ask('Опубликовать сайт?','Имя, описание, кейсы, обложки, услуги и ссылки станут доступны всем посетителям. Публикуйте только разрешённые материалы.'))return;const buttons=[...pf.querySelectorAll('button[type=submit]')];buttons.forEach(b=>b.disabled=true);$('#portfolioError').textContent='';try{const result=await api('/api/portfolio','PUT',{...collectPortfolio(),publish});portfolioPublished=result.published;hasDraft=true;publishedSlug=result.draft.slug;loadFields(result.draft);portfolioDirty=false;publicationState();notice(publish?'Сайт опубликован':'Черновик сохранён');}catch(e){$('#portfolioError').textContent=e.message;}finally{buttons.forEach(b=>b.disabled=false);}};
 $('#unpublish').onclick=async()=>{if(!await ask('Снять сайт с публикации?','Публичная страница и обложки перестанут быть доступны. Черновик сохранится.'))return;try{await api('/api/portfolio','DELETE');portfolioPublished=false;publicationState();notice('Сайт снят с публикации');}catch(e){notice(e.message);}};
 $('#coverUpload').onclick=async()=>{const f=$('#coverInput').files[0],b=$('#coverUpload');if(!f)return;if(f.size>5*1024*1024){$('#coverError').textContent='Файл больше 5 МБ';return;}b.disabled=true;$('#coverError').textContent='Обработка…';try{const r=await request('/api/portfolio/images',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f});portfolioImages.unshift(await r.json());refreshCoverChoices();renderCovers();$('#coverInput').value='';$('#coverError').textContent='';notice('Обложка загружена');}catch(e){$('#coverError').textContent=e.message;}finally{b.disabled=false;}};
+const crmStages={new:'Новые',discussion:'Обсуждение',proposal:'Предложение',active:'В работе',done:'Завершены',lost:'Отказ'};
+let crmDeals=[],crmEditing=null,crmSequence=0;
+const money=(n,c)=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:c,maximumFractionDigits:2}).format(n/100);
+function minor(v){const x=v.trim().replace(',','.');if(!/^\d{1,10}(?:\.\d{1,2})?$/.test(x))throw Error('Введите сумму цифрами, до двух знаков после запятой');const [whole,fraction='']=x.split('.');const n=Number(whole)*100+Number(fraction.padEnd(2,'0'));if(!Number.isSafeInteger(n)||n>100000000000)throw Error('Сумма превышает лимит');return n;}
+function localDay(d=new Date()){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
+function isOpenDeal(d){return !['done','lost'].includes(d.stage);}
+function crmRender(){
+  const c=$('#crmCurrency').value,all=crmDeals.filter(d=>d.currency===c),active=all.filter(d=>d.stage==='active'||d.stage==='done'),potential=all.filter(d=>['new','discussion','proposal'].includes(d.stage)),today=localDay(),future=new Date();future.setDate(future.getDate()+7);const next=localDay(future);
+  const sum=(rows,key)=>rows.reduce((n,d)=>n+d[key],0);
+  const stats=$('#crmStats');stats.replaceChildren();
+  for(const [label,value,detail] of [['В воронке',money(sum(potential,'amount_minor'),c),'Новые, обсуждение, предложение'],['Заказы',money(sum(active,'amount_minor'),c),'В работе и завершены'],['Получено',money(sum(all,'paid_minor'),c),'Все этапы, включая отказ'],['Осталось получить',money(sum(active,'amount_minor')-sum(active,'paid_minor'),c),'По активным и завершённым']]){const card=el('article',undefined,'crm-stat');card.append(el('small',label),el('strong',value),el('p',detail));stats.append(card);}
+  const q=$('#crmSearch').value.toLowerCase().trim(),deadline=$('#crmDeadline').value;
+  const rows=all.filter(d=>(!q||[d.name,d.contact,d.deal_title,d.message].join(' ').toLowerCase().includes(q))&&(deadline==='all'||isOpenDeal(d)&&d.deadline&&(deadline==='overdue'?d.deadline<today:d.deadline>=today&&d.deadline<=next)));
+  const board=$('#crmBoard');board.replaceChildren();
+  for(const [stage,label] of Object.entries(crmStages)){
+    const col=el('section',undefined,'crm-column'),items=rows.filter(d=>d.stage===stage);col.dataset.stage=stage;
+    const h=el('div',undefined,'crm-column-head');h.append(el('h3',label),el('span',String(items.length),'status'));col.append(h,el('small',money(sum(items,'amount_minor'),c)));
+    if(!items.length)col.append(el('p','Нет заявок','crm-empty'));
+    for(const d of items){const card=el('article',undefined,'crm-deal');card.append(el('small',d.source==='portfolio'?'С сайта':'Вручную'),el('h3',d.deal_title||d.name),el('p',d.name),el('strong',money(d.amount_minor,c)),el('p','Получено: '+money(d.paid_minor,c)));
+      if(d.deadline){const due=el('p','Срок: '+d.deadline+(isOpenDeal(d)&&d.deadline<today?' · Просрочено':''));if(isOpenDeal(d)&&d.deadline<today)due.className='error';card.append(due);}
+      if(d.project_id)card.append(el('span','Проект создан','status'));
+      const actions=el('div',undefined,'actions');actions.append(button('Открыть',()=>crmEdit(d)));
+      if(!d.project_id&&isOpenDeal(d))actions.append(button('Создать проект',()=>crmConvert(d)));
+      card.append(actions);col.append(card);}
+    board.append(col);
+  }
+}
+async function loadCrm(){const seq=++crmSequence;try{const rows=await api('/api/crm');if(seq!==crmSequence)return;crmDeals=rows;$('#crmError').textContent='';crmRender();}catch(e){if(seq===crmSequence)$('#crmError').textContent=e.message;}}
+async function openCrm(){if(!$('#portfolioEditor').hidden&&portfolioDirty&&!await ask('Открыть CRM?','Несохранённые изменения портфолио будут потеряны.'))return;show('crm');await loadCrm();}
+$('#crmButton').onclick=openCrm;$('#crmBack').onclick=()=>dashboard().catch(e=>notice(e.message));$('#crmRefresh').onclick=loadCrm;$('#crmSearch').oninput=crmRender;$('#crmCurrency').onchange=crmRender;$('#crmDeadline').onchange=crmRender;
+function crmEdit(d=null){
+  crmEditing=d;const f=$('#crmForm');f.reset();$('#crmDialogTitle').textContent=d?'Карточка заявки':'Новая заявка';$('#crmFormError').textContent='';
+  for(const key of ['name','contact','deal_title','message','deadline','notes'])f.elements[key].value=d?.[key]||'';
+  f.elements.stage.value=d?.stage||'new';f.elements.currency.value=d?.currency||$('#crmCurrency').value;f.elements.amount.value=((d?.amount_minor||0)/100).toFixed(2);f.elements.paid.value=((d?.paid_minor||0)/100).toFixed(2);
+  $('#crmDelete')?.remove();if(d){const del=button('Удалить заявку',async()=>{if(await ask('Удалить заявку?','Данные сделки и учёт оплаты будут удалены. Связанный проект останется.')){await api('/api/crm/'+d.id,'DELETE');$('#crmDialog').close();await loadCrm();}},'ghost danger');del.id='crmDelete';f.append(del);}
+  $('#crmDialog').showModal();
+}
+$('#crmNew').onclick=()=>crmEdit();
+$('#crmForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;$('#crmFormError').textContent='';try{const values=Object.fromEntries(new FormData(e.target));const data={...values,amount_minor:minor(values.amount),paid_minor:minor(values.paid)};if(data.paid_minor>data.amount_minor)throw Error('Полученная оплата не может превышать стоимость');await api('/api/crm'+(crmEditing?'/'+crmEditing.id:''),crmEditing?'PATCH':'POST',data);$('#crmCurrency').value=data.currency;$('#crmDialog').close();await loadCrm();notice('Заявка сохранена');}catch(e){$('#crmFormError').textContent=e.message;}finally{b.disabled=false;}};
+async function crmConvert(d){const title=d.deal_title||('Заказ: '+d.name).slice(0,160);if(!await ask('Создать проект?','Будет создан приватный проект «'+title+'». Клиентская ссылка не создаётся автоматически.'))return;await api('/api/crm/'+d.id+'/convert','POST',{title});await loadCrm();notice('Проект создан. Он доступен в разделе проектов.');}
 init();

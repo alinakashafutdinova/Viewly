@@ -301,7 +301,7 @@ const app=http.createServer(async(req,res)=>{
       if(!convert&&m==='DELETE'){await run('DELETE FROM portfolio_leads WHERE id=? AND owner=?',id,u.id);return json(res,{ok:true});}
       fail(405,'Метод не поддерживается');
     }
-    if(p==='/api/portfolio/leads'&&m==='GET'){const u=await user(req);return json(res,await all('SELECT id,name,contact,message,created FROM portfolio_leads WHERE owner=? ORDER BY created DESC LIMIT 200',u.id));}
+    if(p==='/api/portfolio/leads'&&m==='GET'){const u=await user(req);return json(res,await all("SELECT id,name,contact,message,created FROM portfolio_leads WHERE owner=? AND source='portfolio' ORDER BY created DESC LIMIT 200",u.id));}
     const leadRoute=/^\/api\/portfolio\/leads\/([a-f0-9-]{36})$/.exec(p);
     if(leadRoute&&m==='DELETE'){const u=await user(req);unlock=lock(u.id);await run('DELETE FROM portfolio_leads WHERE id=? AND owner=?',leadRoute[1],u.id);return json(res,{ok:true});}
     if(m==='GET'&&p==='/api/health'){await query('SELECT 1 AS ok');return json(res,{ok:true});}
