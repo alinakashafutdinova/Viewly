@@ -184,7 +184,7 @@ const app=http.createServer(async(req,res)=>{
     if(m==='GET'&&p==='/api/me'){const u=await user(req);return json(res,{...u,usedBytes:await usage(u.id),quotaBytes:QUOTA});}
     if(p==='/api/projects'){
       const u=await user(req);
-      if(m==='GET')return json(res,await Promise.all((await all('SELECT * FROM projects WHERE owner=? ORDER BY created DESC',u.id)).map(project)));
+      if(m==='GET')return json(res,await Promise.all((await all('SELECT * FROM projects WHERE owner=? ORDER BY created DESC',u.id)).map(p=>project(p,true))));
       if(m==='POST'){
         unlock=lock(u.id);
         const b=await input(req),id=randomUUID(),title=text(b.title),client=text(b.client);
