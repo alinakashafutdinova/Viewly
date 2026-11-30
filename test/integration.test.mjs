@@ -338,6 +338,21 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     await status('/api/admin/overview',401,'GET',undefined,operator);
     const demoted=await status('/api/login',200,'POST',{email:adminEmail,password:'Strong-pass-123'});
     await status('/api/admin/overview',403,'GET',undefined,{Cookie:demoted.headers.get('set-cookie').split(';')[0]});
+    await status('/api/account/sessions',401);
+    await status('/api/account/password',401,'POST',{current:'Strong-pass-123',next:'Changed-password-123'});
+    const anotherLogin=await status('/api/login',200,'POST',{email,password:'Strong-pass-123'});
+    const secondSession={Cookie:anotherLogin.headers.get('set-cookie').split(';')[0]};
+    assert.ok((await(await status('/api/account/sessions',200,'GET',undefined,owner)).json()).count>=2);
+    await status('/api/account/sessions',200,'DELETE',undefined,owner);
+    await status('/api/me',401,'GET',undefined,secondSession);
+    assert.equal((await(await status('/api/account/sessions',200,'GET',undefined,owner)).json()).count,1);
+    await status('/api/account/password',403,'POST',{current:'wrong',next:'Changed-password-123'},owner);
+    await status('/api/account/password',400,'POST',{current:'Strong-pass-123',next:'short'},owner);
+    await status('/api/account/password',200,'POST',{current:'Strong-pass-123',next:'Changed-password-123'},owner);
+    await status('/api/me',401,'GET',undefined,owner);
+    await status('/api/login',401,'POST',{email,password:'Strong-pass-123'});
+    const newLogin=await status('/api/login',200,'POST',{email,password:'Changed-password-123'});
+    await status('/api/me',200,'GET',undefined,{Cookie:newLogin.headers.get('set-cookie').split(';')[0]});
     await status('/api/logout',200,'POST',undefined,owner);
     await status('/api/me',401,'GET',undefined,owner);
   }finally{if(child.exitCode===null&&child.signalCode===null){const exited=once(child,'exit');child.kill();await exited.catch(()=>{});}await rm(dir,{recursive:true,force:true});}

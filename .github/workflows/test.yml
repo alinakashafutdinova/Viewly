@@ -47,6 +47,13 @@ jobs:
       - name: Browser smoke
         if: matrix.database == 'sqlite'
         run: npm run test:browser
+      - name: Save UI screenshots
+        if: always() && matrix.database == 'sqlite'
+        uses: actions/upload-artifact@v4
+        with:
+          name: viewly-ui-screenshots
+          path: test-artifacts/*.png
+          if-no-files-found: ignore
   office:
     runs-on: ubuntu-latest
     timeout-minutes: 15
