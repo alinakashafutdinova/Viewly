@@ -152,5 +152,13 @@ try{
   await page.locator('#financeRows').getByText('Software',{exact:true}).waitFor({state:'hidden'});
   await page.locator('#crmBack').click();
   await page.locator('.project h3').filter({hasText:'Website order'}).waitFor();
+  await page.locator('#billingButton').click();
+  await page.locator('#billingCurrent').getByText('Текущий тариф: Free',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Запросить Pro',exact:true}).click();await page.locator('#acceptConfirm').click();
+  await page.locator('#billingRequest').getByText('Запрошен тариф Pro · ожидает ручного рассмотрения.',{exact:true}).waitFor();
+  await page.locator('#billingCurrent').getByText('Текущий тариф: Free',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Отменить запрос',exact:true}).click();
+  await page.getByRole('button',{name:'Запросить Pro',exact:true}).waitFor();
+  await page.locator('#billingDialog [data-close=billingDialog]').click();
   assert.deepEqual(errors,[]);console.log('Browser smoke passed: landing, theme, auth, project, search, PDF upload, viewer, link, mobile, release, revoke');
 }finally{await browser?.close();if(child.exitCode===null&&child.signalCode===null){const exited=once(child,'exit');child.kill();await exited;}await rm(dir,{recursive:true,force:true});}
