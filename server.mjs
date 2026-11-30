@@ -522,6 +522,18 @@ const app=http.createServer(async(req,res)=>{
       const u=await admin(req);
       if(m==='GET'&&p==='/api/admin/overview')return json(res,await adminOverview());
       if(m==='GET'&&p==='/api/admin/users')return json(res,await adminUsers(url));
+      if(m==='GET'&&p==='/api/admin/reports'){
+        const state=url.searchParams.get('status')||'open';if(!['open','resolved','dismissed'].includes(state))fail(400,'Некорректный статус');
+        return json(res,await all('SELECT r.*,u.email AS reporter_email FROM market_reports r JOIN users u ON u.id=r.reporter WHERE r.status=? ORDER BY r.created DESC,r.id LIMIT 100',state));
+      }
+      const reportRoute=/^\/api\/admin\/reports\/([a-f0-9-]{36})$/.exec(p);
+      if(reportRoute&&m==='POST'){
+        const b=await input(req);await reauthAdmin(u,b.password);unlock=lock('report:'+reportRoute[1]);
+        const r=await query('SELECT id,status FROM market_reports WHERE id=?',reportRoute[1]);if(!r)fail(404,'Жалоба не найдена');if(r.status!=='open')fail(409,'Жалоба уже рассмотрена');
+        if(!['resolved','dismissed'].includes(b.status))fail(400,'Некорректное решение');const decision=text(b.decision,400);
+        await transaction([['UPDATE market_reports SET status=?,decision=?,updated=? WHERE id=?',b.status,decision,now(),r.id],audit(u.email,r.id,'report_'+b.status,decision)]);
+        return json(res,{ok:true});
+      }
       if(m==='GET'&&p==='/api/admin/audit')return json(res,await all('SELECT actor,target,action,detail,created FROM admin_audit ORDER BY created DESC,id DESC LIMIT 100'));
       if(p==='/api/admin/promos'&&m==='GET')return json(res,await promoList());
       if(p==='/api/admin/promos'&&m==='POST'){

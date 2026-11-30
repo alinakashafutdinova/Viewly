@@ -41,7 +41,9 @@ CREATE TABLE IF NOT EXISTS market_notices(id CHAR(36) PRIMARY KEY, owner CHAR(36
 CREATE TABLE IF NOT EXISTS account_blocks(owner CHAR(36) PRIMARY KEY, reason VARCHAR(400) NOT NULL, created BIGINT NOT NULL, FOREIGN KEY(owner) REFERENCES users(id));
 CREATE TABLE IF NOT EXISTS telegram_pairs(owner CHAR(36) PRIMARY KEY,digest CHAR(64) UNIQUE NOT NULL,expires BIGINT NOT NULL,lang VARCHAR(2) NOT NULL,FOREIGN KEY(owner) REFERENCES users(id));
 CREATE TABLE IF NOT EXISTS telegram_links(owner CHAR(36) PRIMARY KEY,chat_id VARCHAR(24) UNIQUE NOT NULL,created BIGINT NOT NULL,lang VARCHAR(2) NOT NULL,FOREIGN KEY(owner) REFERENCES users(id));
-CREATE TABLE IF NOT EXISTS telegram_sent(notice_id CHAR(36) PRIMARY KEY,created BIGINT NOT NULL,FOREIGN KEY(notice_id) REFERENCES market_notices(id) ON DELETE CASCADE);`.split(';').filter(x=>x.trim()))await pool.query(ddl);
+CREATE TABLE IF NOT EXISTS telegram_sent(notice_id CHAR(36) PRIMARY KEY,created BIGINT NOT NULL,FOREIGN KEY(notice_id) REFERENCES market_notices(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS market_messages(id CHAR(36) PRIMARY KEY,order_id CHAR(36) NOT NULL,worker CHAR(36) NOT NULL,author CHAR(36) NOT NULL,message TEXT NOT NULL,created BIGINT NOT NULL,FOREIGN KEY(order_id) REFERENCES market_orders(id),FOREIGN KEY(worker) REFERENCES users(id),FOREIGN KEY(author) REFERENCES users(id),INDEX market_thread(order_id,worker,created,id));
+CREATE TABLE IF NOT EXISTS market_reports(id CHAR(36) PRIMARY KEY,reporter CHAR(36) NOT NULL,kind VARCHAR(16) NOT NULL,target CHAR(36) NOT NULL,secondary_id CHAR(36) NOT NULL,reason VARCHAR(24) NOT NULL,detail VARCHAR(2000) NOT NULL,snapshot TEXT NOT NULL,status VARCHAR(16) NOT NULL,decision VARCHAR(400),created BIGINT NOT NULL,updated BIGINT NOT NULL,FOREIGN KEY(reporter) REFERENCES users(id),INDEX market_reports_status(status,created),INDEX market_reports_reporter(reporter,created));`.split(';').filter(x=>x.trim()))await pool.query(ddl);
       for(const [table,column,definition] of [
         ['users','registered_at','BIGINT NULL'],['users','verified_at','BIGINT NULL'],['market_profiles','available','TINYINT NOT NULL DEFAULT 1'],
         ['projects','share_password','VARCHAR(200) NULL'],
@@ -118,7 +120,12 @@ CREATE INDEX IF NOT EXISTS market_notices_owner ON market_notices(owner,created)
 CREATE TABLE IF NOT EXISTS account_blocks(owner TEXT PRIMARY KEY REFERENCES users(id),reason TEXT NOT NULL,created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS telegram_pairs(owner TEXT PRIMARY KEY REFERENCES users(id),digest TEXT UNIQUE NOT NULL,expires INTEGER NOT NULL,lang TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS telegram_links(owner TEXT PRIMARY KEY REFERENCES users(id),chat_id TEXT UNIQUE NOT NULL,created INTEGER NOT NULL,lang TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS telegram_sent(notice_id TEXT PRIMARY KEY REFERENCES market_notices(id) ON DELETE CASCADE,created INTEGER NOT NULL);`);
+CREATE TABLE IF NOT EXISTS telegram_sent(notice_id TEXT PRIMARY KEY REFERENCES market_notices(id) ON DELETE CASCADE,created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS market_messages(id TEXT PRIMARY KEY,order_id TEXT NOT NULL REFERENCES market_orders(id),worker TEXT NOT NULL REFERENCES users(id),author TEXT NOT NULL REFERENCES users(id),message TEXT NOT NULL,created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS market_thread ON market_messages(order_id,worker,created,id);
+CREATE TABLE IF NOT EXISTS market_reports(id TEXT PRIMARY KEY,reporter TEXT NOT NULL REFERENCES users(id),kind TEXT NOT NULL,target TEXT NOT NULL,secondary_id TEXT NOT NULL,reason TEXT NOT NULL,detail TEXT NOT NULL,snapshot TEXT NOT NULL,status TEXT NOT NULL,decision TEXT,created INTEGER NOT NULL,updated INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS market_reports_status ON market_reports(status,created);
+CREATE INDEX IF NOT EXISTS market_reports_reporter ON market_reports(reporter,created);`);
   if(!db.prepare('PRAGMA table_info(files)').all().some(c=>c.name==='stored_bytes'))db.exec('ALTER TABLE files ADD COLUMN stored_bytes INTEGER NOT NULL DEFAULT 0');
   for(const [table,column,definition] of [
     ['users','registered_at','INTEGER'],['users','verified_at','INTEGER'],['market_profiles','available','INTEGER NOT NULL DEFAULT 1'],
