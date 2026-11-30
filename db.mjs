@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS telegram_pairs(owner CHAR(36) PRIMARY KEY,digest CHAR
 CREATE TABLE IF NOT EXISTS telegram_links(owner CHAR(36) PRIMARY KEY,chat_id VARCHAR(24) UNIQUE NOT NULL,created BIGINT NOT NULL,lang VARCHAR(2) NOT NULL,FOREIGN KEY(owner) REFERENCES users(id));
 CREATE TABLE IF NOT EXISTS telegram_sent(notice_id CHAR(36) PRIMARY KEY,created BIGINT NOT NULL,FOREIGN KEY(notice_id) REFERENCES market_notices(id) ON DELETE CASCADE);`.split(';').filter(x=>x.trim()))await pool.query(ddl);
       for(const [table,column,definition] of [
-        ['users','registered_at','BIGINT NULL'],['users','verified_at','BIGINT NULL'],
+        ['users','registered_at','BIGINT NULL'],['users','verified_at','BIGINT NULL'],['market_profiles','available','TINYINT NOT NULL DEFAULT 1'],
         ['projects','share_password','VARCHAR(200) NULL'],
         ['projects','view_count','BIGINT NOT NULL DEFAULT 0'],
         ['projects','last_view','BIGINT NOT NULL DEFAULT 0'],
@@ -121,7 +121,7 @@ CREATE TABLE IF NOT EXISTS telegram_links(owner TEXT PRIMARY KEY REFERENCES user
 CREATE TABLE IF NOT EXISTS telegram_sent(notice_id TEXT PRIMARY KEY REFERENCES market_notices(id) ON DELETE CASCADE,created INTEGER NOT NULL);`);
   if(!db.prepare('PRAGMA table_info(files)').all().some(c=>c.name==='stored_bytes'))db.exec('ALTER TABLE files ADD COLUMN stored_bytes INTEGER NOT NULL DEFAULT 0');
   for(const [table,column,definition] of [
-    ['users','registered_at','INTEGER'],['users','verified_at','INTEGER'],
+    ['users','registered_at','INTEGER'],['users','verified_at','INTEGER'],['market_profiles','available','INTEGER NOT NULL DEFAULT 1'],
     ['projects','share_password','TEXT'],
     ['projects','view_count','INTEGER NOT NULL DEFAULT 0'],
     ['projects','last_view','INTEGER NOT NULL DEFAULT 0'],

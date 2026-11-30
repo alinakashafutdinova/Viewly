@@ -380,7 +380,7 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     await status(orderPath+'/review',200,'POST',{rating:5,message:'Excellent worker'},owner);
     await status(orderPath+'/review',200,'POST',{rating:4,message:'Good customer'},other);
     await status(orderPath+'/review',409,'POST',{rating:5,message:'Again'},other);
-    const workerProfile=await(await status('/api/market/profiles/'+workerId,200,'GET',undefined,owner)).json();assert.equal(workerProfile.rating,5);assert.equal(workerProfile.reviewCount,1);assert.equal(workerProfile.email,undefined);
+    const workerProfile=await(await status('/api/market/profiles/'+workerId,200,'GET',undefined,owner)).json();assert.equal(workerProfile.rating,5);assert.equal(workerProfile.workerRating,5);assert.equal(workerProfile.customerRating,null);assert.equal(workerProfile.reviewCount,1);assert.equal(workerProfile.email,undefined);
     assert.ok((await(await status('/api/market/profiles?specialty=design',200,'GET',undefined,owner)).json()).some(x=>x.id===workerId));
     assert.ok((await(await status('/api/market/notices',200,'GET',undefined,other)).json()).some(x=>x.kind==='assigned'));
     await status('/api/market/notices/read',200,'POST',undefined,other);

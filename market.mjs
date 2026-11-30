@@ -14,13 +14,13 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
  const now=()=>Date.now();
  const optional=(v,max)=>typeof v==='string'&&v.length<=max?v.trim():fail(400,'Проверьте заполнение полей');
  const block=async id=>!!await query('SELECT owner FROM account_blocks WHERE owner=?',id);
- const profile=async id=>query('SELECT owner,name,specialty,bio,rules_version FROM market_profiles WHERE owner=?',id);
+ const profile=async id=>query('SELECT owner,name,specialty,bio,rules_version,available FROM market_profiles WHERE owner=?',id);
  async function ready(u){const p=await profile(u.id);if(!p||p.rules_version!==RULES_VERSION)fail(409,'Заполните профиль и примите правила площадки');if(secure&&!u.verified_at)fail(403,'Подтвердите электронную почту');return p;}
  const note=(owner,id,kind)=>['INSERT INTO market_notices(id,owner,order_id,kind,created,seen) VALUES(?,?,?,?,?,0)',randomUUID(),owner,id,kind,now()];
  async function card(r,u){const {images,...rest}=r;return {...rest,budget:Number(r.budget),created:Number(r.created),images:JSON.parse(images),mine:r.owner===u.id,assigned:r.worker===u.id};}
  async function getOrder(id){const r=await query('SELECT o.*,p.name AS customer_name FROM market_orders o JOIN market_profiles p ON p.owner=o.owner WHERE o.id=?',id);if(!r)fail(404,'Заказ не найден');return r;}
  async function visible(r,u){if(await block(r.owner)||r.worker&&await block(r.worker))fail(404,'Заказ недоступен');if(r.status!=='open'&&r.owner!==u.id&&r.worker!==u.id)fail(404,'Заказ не найден');}
- async function publicProfile(id){const p=await profile(id);if(!p||await block(id))fail(404,'Профиль не найден');const site=await query('SELECT slug FROM portfolios WHERE owner=? AND published IS NOT NULL',id);const reviews=await all("SELECT r.rating,r.message,r.created,p.name AS author_name,CASE WHEN o.owner=r.author THEN 'customer' ELSE 'worker' END AS author_role FROM market_reviews r JOIN market_profiles p ON p.owner=r.author JOIN market_orders o ON o.id=r.order_id WHERE r.target=? ORDER BY r.created DESC LIMIT 50",id);const ratings=await query("SELECT COUNT(*) n,AVG(rating) average FROM market_reviews WHERE target=?",id);return {id,name:p.name,specialty:p.specialty,bio:p.bio,portfolio:site?'/p/'+site.slug:null,reviews,reviewCount:Number(ratings.n),rating:ratings.average===null?null:Number(ratings.average)};}
+ async function publicProfile(id){const p=await profile(id);if(!p||await block(id))fail(404,'Профиль не найден');const site=await query('SELECT slug FROM portfolios WHERE owner=? AND published IS NOT NULL',id);const reviews=await all("SELECT r.rating,r.message,r.created,p.name AS author_name,CASE WHEN o.owner=r.author THEN 'customer' ELSE 'worker' END AS author_role FROM market_reviews r JOIN market_profiles p ON p.owner=r.author JOIN market_orders o ON o.id=r.order_id WHERE r.target=? ORDER BY r.created DESC LIMIT 50",id);const ratings=await query("SELECT COUNT(*) n,AVG(r.rating) average,AVG(CASE WHEN o.owner=r.author THEN r.rating END) worker_rating,AVG(CASE WHEN o.worker=r.author THEN r.rating END) customer_rating FROM market_reviews r JOIN market_orders o ON o.id=r.order_id WHERE r.target=?",id);return {id,name:p.name,specialty:p.specialty,bio:p.bio,portfolio:site?'/p/'+site.slug:null,reviews,reviewCount:Number(ratings.n),rating:ratings.average===null?null:Number(ratings.average),workerRating:ratings.worker_rating===null?null:Number(ratings.worker_rating),customerRating:ratings.customer_rating===null?null:Number(ratings.customer_rating)};}
  return async function handle(req,res,p,m,url,ip){
   if(p==='/api/market/rules'&&m==='GET'){json(res,{version:RULES_VERSION,rules,categories});return true;}
   if(!p.startsWith('/api/market/'))return false;
@@ -28,12 +28,12 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
   if(p==='/api/market/profile'&&m==='GET'){json(res,{profile:await profile(u.id),version:RULES_VERSION});return true;}
   if(p==='/api/market/profile'&&m==='PUT'){
    const release=lock(u.id);try{const b=await input(req),name=text(b.name,100),bio=optional(b.bio,1500);if(!Object.hasOwn(categories,b.specialty)||b.accept!==true||b.version!==RULES_VERSION)fail(400,'Выберите специализацию и примите актуальные правила');
-   if(await profile(u.id))await run('UPDATE market_profiles SET name=?,specialty=?,bio=?,rules_version=?,accepted=? WHERE owner=?',name,b.specialty,bio,RULES_VERSION,now(),u.id);else await run('INSERT INTO market_profiles(owner,name,specialty,bio,rules_version,accepted) VALUES(?,?,?,?,?,?)',u.id,name,b.specialty,bio,RULES_VERSION,now());json(res,{ok:true});return true;}finally{release();}
+   if(await profile(u.id))await run('UPDATE market_profiles SET name=?,specialty=?,bio=?,rules_version=?,accepted=?,available=? WHERE owner=?',name,b.specialty,bio,RULES_VERSION,now(),Number(b.available!==false),u.id);else await run('INSERT INTO market_profiles(owner,name,specialty,bio,rules_version,accepted,available) VALUES(?,?,?,?,?,?,?)',u.id,name,b.specialty,bio,RULES_VERSION,now(),Number(b.available!==false));json(res,{ok:true});return true;}finally{release();}
   }
   if(p==='/api/market/profiles'&&m==='GET'){
    const category=url.searchParams.get('specialty')||'',q=(url.searchParams.get('q')||'').trim();
    if(q.length>100||category&&!Object.hasOwn(categories,category))fail(400,'Некорректный фильтр');
-   const args=[],filters=["p.rules_version=?","NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=p.owner)"];args.push(RULES_VERSION);
+   const args=[],filters=["p.rules_version=?","p.available=1","NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=p.owner)"];args.push(RULES_VERSION);
    if(category){filters.push('p.specialty=?');args.push(category);}if(q){filters.push('(p.name LIKE ? OR p.bio LIKE ?)');args.push('%'+q+'%','%'+q+'%');}
    const rows=await all("SELECT p.owner AS id,p.name,p.specialty,p.bio,s.slug,(SELECT COUNT(*) FROM market_reviews r WHERE r.target=p.owner) AS reviewCount,(SELECT AVG(rating) FROM market_reviews r WHERE r.target=p.owner) AS rating FROM market_profiles p LEFT JOIN portfolios s ON s.owner=p.owner AND s.published IS NOT NULL WHERE "+filters.join(' AND ')+" ORDER BY p.name,p.owner LIMIT 100",...args);
    json(res,rows.map(r=>({...r,reviewCount:Number(r.reviewCount),rating:r.rating===null?null:Number(r.rating),portfolio:r.slug?'/p/'+r.slug:null})));return true;
@@ -78,7 +78,7 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
    releaseOrder=lock('market:'+id);await ready(u);limit('market-action:'+u.id,40,60000);
    const r=await getOrder(id);await visible(r,u);const b=await input(req);
    if(action==='offer'){
-    if(r.status!=='open'||r.owner===u.id)fail(409,'Нельзя откликнуться на этот заказ');
+    if(r.status!=='open'||r.owner===u.id||!Number((await profile(u.id)).available))fail(409,'Нельзя откликнуться на этот заказ');
     if(await query('SELECT worker FROM market_offers WHERE order_id=? AND worker=?',id,u.id))fail(409,'Вы уже откликнулись');
     if(Number((await query('SELECT COUNT(*) n FROM market_offers WHERE order_id=?',id)).n)>=100)fail(409,'Лимит откликов');
     await transaction([['INSERT INTO market_offers(order_id,worker,message,created) VALUES(?,?,?,?)',id,u.id,text(b.message,2000),now()],note(r.owner,id,'offer')]);
