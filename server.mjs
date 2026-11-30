@@ -97,6 +97,34 @@ async function user(req){
   const u=await query('SELECT users.id, email FROM sessions JOIN users ON users.id=sessions.user_id WHERE hash=? AND expires>?',hash(t),now());
   if(!u)fail(401,'Войдите в аккаунт');return u;
 }
+async function isAdmin(id){return !!await query('SELECT owner FROM admins WHERE owner=?',id);}
+async function admin(req){
+  const u=await user(req);if(!await isAdmin(u.id))fail(403,'Недостаточно прав');return u;
+}
+async function reauthAdmin(u,pass){
+  limit('admin-auth:'+u.id,8,300000);
+  const row=await query('SELECT password FROM users WHERE id=?',u.id);
+  if(typeof pass!=='string'||pass.length>128||!row||!matches(pass,row.password))fail(403,'Подтвердите пароль администратора');
+  if(!await isAdmin(u.id))fail(403,'Недостаточно прав');
+}
+function audit(actor,target,action,detail){return ['INSERT INTO admin_audit(id,actor,target,action,detail,created) VALUES(?,?,?,?,?,?)',randomUUID(),actor,target,action,detail,now()];}
+async function adminOverview(){
+  const counts=await query('SELECT COUNT(*) n,COALESCE(SUM(CASE WHEN registered_at>=? THEN 1 ELSE 0 END),0) recent,COALESCE(SUM(CASE WHEN registered_at IS NULL THEN 1 ELSE 0 END),0) legacy FROM users',now()-30*86400000);
+  const subscriptions=await all("SELECT plan,COUNT(*) n FROM subscriptions WHERE expires>? AND plan IN ('pro','business') GROUP BY plan",now());
+  const paid=Object.fromEntries(subscriptions.map(x=>[x.plan,Number(x.n)]));
+  const n=Number(counts.n),pro=paid.pro||0,business=paid.business||0;
+  return {users:n,registered30d:Number(counts.recent),legacyRegistrations:Number(counts.legacy),free:n-pro-business,pro,business,requests:Number((await query('SELECT COUNT(*) n FROM plan_requests')).n),projects:Number((await query('SELECT COUNT(*) n FROM projects')).n),files:Number((await query('SELECT COUNT(*) n FROM files')).n),storageBytes:Number((await query('SELECT COALESCE(SUM(stored_bytes),0) n FROM files')).n)+Number((await query('SELECT COALESCE(SUM(bytes),0) n FROM portfolio_images')).n),nominalMonthlyRub:pro*plans.pro.priceRub+business*plans.business.priceRub};
+}
+async function adminUsers(url){
+  const search=(url.searchParams.get('q')||'').trim().toLowerCase(),page=Number(url.searchParams.get('page')||1),requested=url.searchParams.get('requested')==='1';
+  if(search.length>254||!Number.isInteger(page)||page<1||page>10000)fail(400,'Некорректный фильтр');
+  const where=" WHERE u.email LIKE ?"+(requested?' AND r.owner IS NOT NULL':'');
+  const from=' FROM users u LEFT JOIN subscriptions s ON s.owner=u.id LEFT JOIN plan_requests r ON r.owner=u.id LEFT JOIN admins a ON a.owner=u.id'+where;
+  const args=['%'+search+'%'];
+  const total=Number((await query('SELECT COUNT(*) n'+from,...args)).n);
+  const rows=await all('SELECT u.id,u.email,u.registered_at,s.plan,s.expires,r.plan AS requested_plan,a.owner AS admin_id,(SELECT COUNT(*) FROM projects p WHERE p.owner=u.id) AS projects'+from+' ORDER BY u.email,u.id LIMIT 30 OFFSET '+((page-1)*30),...args);
+  return {total,page,items:rows.map(r=>({id:r.id,email:r.email,registeredAt:r.registered_at===null?null:Number(r.registered_at),plan:effectivePlan(r,now(),QUOTA),requestedPlan:r.requested_plan||null,isAdmin:!!r.admin_id,projects:Number(r.projects)}))};
+}
 async function owned(req,id){
   const u=await user(req);
   const p=await query('SELECT * FROM projects WHERE id=? AND owner=?',id,u.id);
@@ -360,7 +388,7 @@ const app=http.createServer(async(req,res)=>{
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||pass.length<12)fail(400,'Введите email и пароль от 12 символов');
       if(p.endsWith('register')){
         if(await query('SELECT id FROM users WHERE email=?',email))fail(409,'Аккаунт уже существует');
-        const id=randomUUID();try{await run('INSERT INTO users VALUES(?,?,?)',id,email,password(pass));}catch(e){if(e.code==='ER_DUP_ENTRY'||String(e.message).includes('UNIQUE constraint failed'))fail(409,'Аккаунт уже существует');throw e;}await session(res,id);
+        const id=randomUUID();try{await run('INSERT INTO users(id,email,password,registered_at) VALUES(?,?,?,?)',id,email,password(pass),now());}catch(e){if(e.code==='ER_DUP_ENTRY'||String(e.message).includes('UNIQUE constraint failed'))fail(409,'Аккаунт уже существует');throw e;}await session(res,id);
       }else{
         const u=await query('SELECT * FROM users WHERE email=?',email);
         const valid=matches(pass,u?.password||('0'.repeat(32)+':'+'0'.repeat(128)));
@@ -373,7 +401,34 @@ const app=http.createServer(async(req,res)=>{
       res.setHeader('Set-Cookie','viewly=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+(secure?'; Secure':''));
       return json(res,{ok:true});
     }
-    if(m==='GET'&&p==='/api/me'){const u=await user(req);const plan=await entitlement(u.id);return json(res,{...u,usedBytes:await usage(u.id),quotaBytes:plan.storageBytes,plan});}
+    if(m==='GET'&&p==='/api/me'){const u=await user(req);const plan=await entitlement(u.id);return json(res,{...u,usedBytes:await usage(u.id),quotaBytes:plan.storageBytes,plan,isAdmin:await isAdmin(u.id)});}
+    if(p.startsWith('/api/admin/')){
+      const u=await admin(req);
+      if(m==='GET'&&p==='/api/admin/overview')return json(res,await adminOverview());
+      if(m==='GET'&&p==='/api/admin/users')return json(res,await adminUsers(url));
+      if(m==='GET'&&p==='/api/admin/audit')return json(res,await all('SELECT actor,target,action,detail,created FROM admin_audit ORDER BY created DESC,id DESC LIMIT 100'));
+      const targetRoute=/^\/api\/admin\/users\/([a-f0-9-]{36})\/(plan|sessions)$/.exec(p);
+      if(targetRoute&&m==='POST'){
+        const [,id,action]=targetRoute,b=await input(req);await reauthAdmin(u,b.password);
+        const target=await query('SELECT id,email FROM users WHERE id=?',id);if(!target)fail(404,'Аккаунт не найден');
+        unlock=lock(id);
+        if(action==='sessions'){
+          if(id===u.id)fail(400,'Для выхода из своего аккаунта используйте обычный выход');
+          if(await isAdmin(id))fail(403,'Сессиями администратора управляет оператор сервера');
+          await transaction([['DELETE FROM sessions WHERE user_id=?',id],audit(u.email,target.email,'sessions_revoked','Все сеансы завершены')]);return json(res,{ok:true});
+        }
+        if(!['free','pro','business'].includes(b.plan)||b.plan!=='free'&&(!Number.isInteger(b.days)||b.days<1||b.days>366))fail(400,'Некорректный тариф или срок');
+        const expires=b.plan==='free'?0:now()+b.days*86400000;
+        await transaction([
+          ['DELETE FROM subscriptions WHERE owner=?',id],
+          ...(expires?[['INSERT INTO subscriptions(owner,plan,expires) VALUES(?,?,?)',id,b.plan,expires]]:[]),
+          ['DELETE FROM plan_requests WHERE owner=?',id],
+          ['INSERT INTO subscription_events(id,owner,plan,expires,created) VALUES(?,?,?,?,?)',randomUUID(),id,b.plan,expires,now()],
+          audit(u.email,target.email,'plan_changed',b.plan+(expires?' до '+new Date(expires).toISOString():''))
+        ]);return json(res,{ok:true});
+      }
+      fail(404,'Страница не найдена');
+    }
     if(m==='GET'&&p==='/api/plans')return json(res,Object.values(plans));
     if(p==='/api/billing'&&m==='GET'){const u=await user(req);return json(res,await billing(u.id));}
     if(p==='/api/billing/request'&&['POST','DELETE'].includes(m)){

@@ -24,8 +24,11 @@ CREATE TABLE IF NOT EXISTS crm_payments(id CHAR(36) PRIMARY KEY, deal_id CHAR(36
 CREATE TABLE IF NOT EXISTS crm_expenses(id CHAR(36) PRIMARY KEY, owner CHAR(36) NOT NULL, currency CHAR(3) NOT NULL, amount_minor BIGINT NOT NULL, spent_on CHAR(10) NOT NULL, category VARCHAR(80) NOT NULL, note VARCHAR(400) NOT NULL, FOREIGN KEY (owner) REFERENCES users(id) ON DELETE CASCADE, INDEX crm_expenses_owner(owner,spent_on));
 CREATE TABLE IF NOT EXISTS subscriptions(owner CHAR(36) PRIMARY KEY, plan VARCHAR(16) NOT NULL, expires BIGINT NOT NULL, FOREIGN KEY (owner) REFERENCES users(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS plan_requests(owner CHAR(36) PRIMARY KEY, plan VARCHAR(16) NOT NULL, created BIGINT NOT NULL, FOREIGN KEY (owner) REFERENCES users(id) ON DELETE CASCADE);
-CREATE TABLE IF NOT EXISTS subscription_events(id CHAR(36) PRIMARY KEY, owner CHAR(36) NOT NULL, plan VARCHAR(16) NOT NULL, expires BIGINT NOT NULL, created BIGINT NOT NULL, FOREIGN KEY (owner) REFERENCES users(id) ON DELETE CASCADE, INDEX subscription_events_owner(owner,created));`.split(';').filter(x=>x.trim()))await pool.query(ddl);
+CREATE TABLE IF NOT EXISTS subscription_events(id CHAR(36) PRIMARY KEY, owner CHAR(36) NOT NULL, plan VARCHAR(16) NOT NULL, expires BIGINT NOT NULL, created BIGINT NOT NULL, FOREIGN KEY (owner) REFERENCES users(id) ON DELETE CASCADE, INDEX subscription_events_owner(owner,created));
+CREATE TABLE IF NOT EXISTS admins(owner CHAR(36) PRIMARY KEY, FOREIGN KEY (owner) REFERENCES users(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS admin_audit(id CHAR(36) PRIMARY KEY, actor VARCHAR(254) NOT NULL, target VARCHAR(254) NOT NULL, action VARCHAR(32) NOT NULL, detail VARCHAR(400) NOT NULL, created BIGINT NOT NULL, INDEX admin_audit_created(created));`.split(';').filter(x=>x.trim()))await pool.query(ddl);
       for(const [table,column,definition] of [
+        ['users','registered_at','BIGINT NULL'],
         ['projects','share_password','VARCHAR(200) NULL'],
         ['projects','view_count','BIGINT NOT NULL DEFAULT 0'],
         ['projects','last_view','BIGINT NOT NULL DEFAULT 0'],
@@ -75,9 +78,13 @@ CREATE INDEX IF NOT EXISTS crm_expenses_owner ON crm_expenses(owner,spent_on);
 CREATE TABLE IF NOT EXISTS subscriptions(owner TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, plan TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS plan_requests(owner TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, plan TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS subscription_events(id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, plan TEXT NOT NULL, expires INTEGER NOT NULL, created INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS subscription_events_owner ON subscription_events(owner,created);`);
+CREATE INDEX IF NOT EXISTS subscription_events_owner ON subscription_events(owner,created);
+CREATE TABLE IF NOT EXISTS admins(owner TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS admin_audit(id TEXT PRIMARY KEY, actor TEXT NOT NULL, target TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS admin_audit_created ON admin_audit(created);`);
   if(!db.prepare('PRAGMA table_info(files)').all().some(c=>c.name==='stored_bytes'))db.exec('ALTER TABLE files ADD COLUMN stored_bytes INTEGER NOT NULL DEFAULT 0');
   for(const [table,column,definition] of [
+    ['users','registered_at','INTEGER'],
     ['projects','share_password','TEXT'],
     ['projects','view_count','INTEGER NOT NULL DEFAULT 0'],
     ['projects','last_view','INTEGER NOT NULL DEFAULT 0'],

@@ -24,7 +24,8 @@ try{
       ['DELETE FROM subscriptions WHERE owner=?',u.id],
       ...(cmd==='grant'?[['INSERT INTO subscriptions(owner,plan,expires) VALUES(?,?,?)',u.id,chosen,expires]]:[]),
       ['DELETE FROM plan_requests WHERE owner=?',u.id],
-      ['INSERT INTO subscription_events(id,owner,plan,expires,created) VALUES(?,?,?,?,?)',randomUUID(),u.id,chosen,expires,Date.now()]
+      ['INSERT INTO subscription_events(id,owner,plan,expires,created) VALUES(?,?,?,?,?)',randomUUID(),u.id,chosen,expires,Date.now()],
+      ['INSERT INTO admin_audit(id,actor,target,action,detail,created) VALUES(?,?,?,?,?,?)',randomUUID(),'CLI',email.trim().toLowerCase(),'plan_changed',chosen+(expires?' до '+new Date(expires).toISOString():''),Date.now()]
     ]);
     console.log(JSON.stringify({email:email.trim().toLowerCase(),plan:chosen,expires:expires?new Date(expires).toISOString():null}));
   }
