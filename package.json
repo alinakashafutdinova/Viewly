@@ -12,7 +12,8 @@
     "test:browser": "node scripts/browser-smoke.mjs",
     "test:office": "node scripts/office-smoke.mjs",
     "admin:plans": "node scripts/admin-plans.mjs",
-    "admin:role": "node scripts/admin-role.mjs"
+    "admin:role": "node scripts/admin-role.mjs",
+    "telegram": "node scripts/telegram-bot.mjs"
   },
   "dependencies": {
     "mysql2": "^3.14.0"

@@ -37,7 +37,7 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: python -m venv .venv
       - run: .venv/bin/python -m pip install -r requirements.txt
-      - run: node --check server.mjs && node --check db.mjs && node --check public/app.js && node --check portfolio.mjs && node --check public/portfolio.js && node --check plans.mjs && node --check mail.mjs && node --check i18n.mjs && node --check market.mjs && node --check public/sw.js && node --check scripts/admin-plans.mjs && node --check scripts/admin-role.mjs
+      - run: node --check server.mjs && node --check db.mjs && node --check public/app.js && node --check portfolio.mjs && node --check public/portfolio.js && node --check plans.mjs && node --check mail.mjs && node --check i18n.mjs && node --check market.mjs && node --check scripts/telegram-bot.mjs && node --check public/sw.js && node --check scripts/admin-plans.mjs && node --check scripts/admin-role.mjs
       - run: npm test
         env:
           DATABASE_URL: ${{ matrix.database == 'mysql' && 'mysql://viewly_test:ci-only-password@127.0.0.1:3306/viewly_test' || '' }}

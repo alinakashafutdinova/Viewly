@@ -505,6 +505,18 @@ const app=http.createServer(async(req,res)=>{
       res.setHeader('Set-Cookie','viewly=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+(secure?'; Secure':''));return json(res,{ok:true});
     }
     if(m==='GET'&&p==='/api/me'){const u=await user(req);const plan=await entitlement(u.id);return json(res,{...u,usedBytes:await usage(u.id),quotaBytes:plan.storageBytes,plan,isAdmin:await isAdmin(u.id)});}
+    if(p==='/api/account/telegram'&&['GET','POST','DELETE'].includes(m)){
+      const u=await user(req),bot=process.env.VIEWLY_TELEGRAM_BOT||'',enabled=/^[A-Za-z0-9_]{5,32}$/.test(bot)&&bot.toLowerCase().endsWith('bot');
+      if(m==='GET')return json(res,{enabled,linked:!!await query('SELECT owner FROM telegram_links WHERE owner=?',u.id)});
+      unlock=lock(u.id);
+      if(m==='DELETE'){await transaction([['DELETE FROM telegram_pairs WHERE owner=?',u.id],['DELETE FROM telegram_links WHERE owner=?',u.id]]);return json(res,{ok:true});}
+      if(!enabled)fail(503,'Telegram-бот пока не настроен');
+      if(secure&&!u.verified_at)fail(403,'Подтвердите электронную почту');
+      if(await query('SELECT owner FROM telegram_links WHERE owner=?',u.id))fail(409,'Сначала отключите прежнюю привязку');
+      limit('telegram-pair:'+u.id,5,3600000);
+      const raw=token();await transaction([['DELETE FROM telegram_pairs WHERE owner=?',u.id],['INSERT INTO telegram_pairs(owner,digest,expires,lang) VALUES(?,?,?,?)',u.id,hash(raw),now()+600000,lang]]);
+      return json(res,{link:'https://t.me/'+bot+'?start='+raw},201);
+    }
     if(await handleMarket(req,res,p,m,url,ip))return;
     if(p.startsWith('/api/admin/')){
       const u=await admin(req);
@@ -541,7 +553,7 @@ const app=http.createServer(async(req,res)=>{
           if(id===u.id||await isAdmin(id))fail(403,'Нельзя блокировать администратора');
           if(typeof b.blocked!=='boolean')fail(400,'Некорректный статус');
           const reason=text(b.reason,400);
-          await transaction([['DELETE FROM account_blocks WHERE owner=?',id],...(b.blocked?[['INSERT INTO account_blocks(owner,reason,created) VALUES(?,?,?)',id,reason,now()],['DELETE FROM sessions WHERE user_id=?',id],['DELETE FROM account_tokens WHERE owner=?',id]]:[]),audit(u.email,target.email,b.blocked?'account_blocked':'account_unblocked',reason)]);
+          await transaction([['DELETE FROM account_blocks WHERE owner=?',id],...(b.blocked?[['INSERT INTO account_blocks(owner,reason,created) VALUES(?,?,?)',id,reason,now()],['DELETE FROM sessions WHERE user_id=?',id],['DELETE FROM account_tokens WHERE owner=?',id],['DELETE FROM telegram_pairs WHERE owner=?',id],['DELETE FROM telegram_links WHERE owner=?',id]]:[]),audit(u.email,target.email,b.blocked?'account_blocked':'account_unblocked',reason)]);
           return json(res,{ok:true});
         }
         if(action==='sessions'){
