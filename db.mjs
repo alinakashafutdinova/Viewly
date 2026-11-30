@@ -31,9 +31,10 @@ CREATE TABLE IF NOT EXISTS trials(owner CHAR(36) PRIMARY KEY, created BIGINT NOT
 CREATE TABLE IF NOT EXISTS promo_codes(id CHAR(36) PRIMARY KEY, digest CHAR(64) UNIQUE NOT NULL, label VARCHAR(100) NOT NULL, plan VARCHAR(16) NOT NULL, days INT NOT NULL, max_uses INT NOT NULL, expires BIGINT NOT NULL, disabled TINYINT NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS promo_uses(code_id CHAR(36) NOT NULL, owner CHAR(36) NOT NULL, created BIGINT NOT NULL, PRIMARY KEY(code_id,owner), FOREIGN KEY(code_id) REFERENCES promo_codes(id), FOREIGN KEY(owner) REFERENCES users(id));
 CREATE TABLE IF NOT EXISTS support_tickets(id CHAR(36) PRIMARY KEY, owner CHAR(36) NOT NULL, subject VARCHAR(160) NOT NULL, status VARCHAR(16) NOT NULL, created BIGINT NOT NULL, updated BIGINT NOT NULL, FOREIGN KEY(owner) REFERENCES users(id) ON DELETE CASCADE, INDEX support_owner(owner,updated), INDEX support_status(status,updated));
-CREATE TABLE IF NOT EXISTS support_messages(id CHAR(36) PRIMARY KEY, ticket_id CHAR(36) NOT NULL, actor VARCHAR(16) NOT NULL, message TEXT NOT NULL, created BIGINT NOT NULL, FOREIGN KEY(ticket_id) REFERENCES support_tickets(id) ON DELETE CASCADE, INDEX support_messages_ticket(ticket_id,created));`.split(';').filter(x=>x.trim()))await pool.query(ddl);
+CREATE TABLE IF NOT EXISTS support_messages(id CHAR(36) PRIMARY KEY, ticket_id CHAR(36) NOT NULL, actor VARCHAR(16) NOT NULL, message TEXT NOT NULL, created BIGINT NOT NULL, FOREIGN KEY(ticket_id) REFERENCES support_tickets(id) ON DELETE CASCADE, INDEX support_messages_ticket(ticket_id,created));
+CREATE TABLE IF NOT EXISTS account_tokens(owner CHAR(36) NOT NULL, kind VARCHAR(12) NOT NULL, digest CHAR(64) UNIQUE NOT NULL, expires BIGINT NOT NULL, PRIMARY KEY(owner,kind), FOREIGN KEY(owner) REFERENCES users(id) ON DELETE CASCADE);`.split(';').filter(x=>x.trim()))await pool.query(ddl);
       for(const [table,column,definition] of [
-        ['users','registered_at','BIGINT NULL'],
+        ['users','registered_at','BIGINT NULL'],['users','verified_at','BIGINT NULL'],
         ['projects','share_password','VARCHAR(200) NULL'],
         ['projects','view_count','BIGINT NOT NULL DEFAULT 0'],
         ['projects','last_view','BIGINT NOT NULL DEFAULT 0'],
@@ -94,10 +95,11 @@ CREATE TABLE IF NOT EXISTS support_tickets(id TEXT PRIMARY KEY,owner TEXT NOT NU
 CREATE INDEX IF NOT EXISTS support_owner ON support_tickets(owner,updated);
 CREATE INDEX IF NOT EXISTS support_status ON support_tickets(status,updated);
 CREATE TABLE IF NOT EXISTS support_messages(id TEXT PRIMARY KEY,ticket_id TEXT NOT NULL REFERENCES support_tickets(id) ON DELETE CASCADE,actor TEXT NOT NULL,message TEXT NOT NULL,created INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS support_messages_ticket ON support_messages(ticket_id,created);`);
+CREATE INDEX IF NOT EXISTS support_messages_ticket ON support_messages(ticket_id,created);
+CREATE TABLE IF NOT EXISTS account_tokens(owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,kind TEXT NOT NULL,digest TEXT UNIQUE NOT NULL,expires INTEGER NOT NULL,PRIMARY KEY(owner,kind));`);
   if(!db.prepare('PRAGMA table_info(files)').all().some(c=>c.name==='stored_bytes'))db.exec('ALTER TABLE files ADD COLUMN stored_bytes INTEGER NOT NULL DEFAULT 0');
   for(const [table,column,definition] of [
-    ['users','registered_at','INTEGER'],
+    ['users','registered_at','INTEGER'],['users','verified_at','INTEGER'],
     ['projects','share_password','TEXT'],
     ['projects','view_count','INTEGER NOT NULL DEFAULT 0'],
     ['projects','last_view','INTEGER NOT NULL DEFAULT 0'],

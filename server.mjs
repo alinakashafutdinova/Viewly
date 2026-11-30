@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { openDatabase } from './db.mjs';
 import { plans,effectivePlan } from './plans.mjs';
+import {createMailer,validMailbox} from './mail.mjs';
 import { normalizePortfolio, normalizeLead, publicPage, imageIds } from './portfolio.mjs';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash, createHmac } from 'node:crypto';
 import { mkdir, writeFile, readdir, rm, stat } from 'node:fs/promises';
@@ -22,13 +23,14 @@ const MAX=20*1024*1024;
 const QUOTA=process.env.VIEWLY_QUOTA_BYTES===undefined?Infinity:Number(process.env.VIEWLY_QUOTA_BYTES);
 if(process.env.VIEWLY_QUOTA_BYTES!==undefined&&(!Number.isSafeInteger(QUOTA)||QUOTA<1))throw Error('Invalid VIEWLY_QUOTA_BYTES');
 async function entitlement(owner){return effectivePlan(await query('SELECT plan,expires FROM subscriptions WHERE owner=?',owner),now(),QUOTA);}
-async function billing(owner){const plan=await entitlement(owner),request=await query('SELECT plan,created FROM plan_requests WHERE owner=?',owner);const projectCount=Number((await query('SELECT COUNT(*) n FROM projects WHERE owner=?',owner)).n),leadCount=Number((await query('SELECT COUNT(*) n FROM portfolio_leads WHERE owner=?',owner)).n);return {plan,request:request?{...request,created:Number(request.created)}:null,usage:{projects:projectCount,leads:leadCount,storageBytes:await usage(owner)},plans:Object.values(plans),billingMode:'manual',trialAvailable:process.env.VIEWLY_TRIALS==='1'&&plan.id==='free'&&!await query('SELECT owner FROM trials WHERE owner=?',owner)&&!await query('SELECT id FROM subscription_events WHERE owner=? AND plan<>? LIMIT 1',owner,'free')};}
+async function billing(owner){const plan=await entitlement(owner),request=await query('SELECT plan,created FROM plan_requests WHERE owner=?',owner);const projectCount=Number((await query('SELECT COUNT(*) n FROM projects WHERE owner=?',owner)).n),leadCount=Number((await query('SELECT COUNT(*) n FROM portfolio_leads WHERE owner=?',owner)).n);return {plan,request:request?{...request,created:Number(request.created)}:null,usage:{projects:projectCount,leads:leadCount,storageBytes:await usage(owner)},plans:Object.values(plans),billingMode:'manual',trialAvailable:process.env.VIEWLY_TRIALS==='1'&&(!mailer.enabled&&!secure||!!(await query('SELECT verified_at FROM users WHERE id=?',owner))?.verified_at)&&plan.id==='free'&&!await query('SELECT owner FROM trials WHERE owner=?',owner)&&!await query('SELECT id FROM subscription_events WHERE owner=? AND plan<>? LIMIT 1',owner,'free')};}
 const busyOwners=new Set();
 function lock(owner){if(busyOwners.has(owner))fail(409,'Другая операция с проектом ещё выполняется');busyOwners.add(owner);return ()=>busyOwners.delete(owner);}
 async function usage(owner){const r=await query('SELECT COALESCE(SUM(files.stored_bytes),0) n FROM files JOIN projects ON projects.id=files.project WHERE projects.owner=?',owner);const images=await query('SELECT COALESCE(SUM(bytes),0) n FROM portfolio_images WHERE owner=?',owner);return Number(r.n)+Number(images.n);}
 async function removeFolder(id){try{await rm(folder(id),{recursive:true,force:true});}catch(e){console.error('Storage cleanup failed for',id,e.code);}}
 const TTL=7*24*3600*1000;
 const secure=process.env.NODE_ENV==='production';
+const mailer=createMailer(data);
 if(secure && !process.env.VIEWLY_ORIGIN) throw Error('VIEWLY_ORIGIN is required in production');
 const execute=promisify(execFile);
 const dockerMode=process.env.VIEWLY_RENDER_DOCKER==='1';
@@ -94,8 +96,19 @@ async function session(res,id){
 async function user(req){
   const t=cookie(req);
   if(!t)fail(401,'Войдите в аккаунт');
-  const u=await query('SELECT users.id, email FROM sessions JOIN users ON users.id=sessions.user_id WHERE hash=? AND expires>?',hash(t),now());
+  const u=await query('SELECT users.id, email, verified_at FROM sessions JOIN users ON users.id=sessions.user_id WHERE hash=? AND expires>?',hash(t),now());
   if(!u)fail(401,'Войдите в аккаунт');return u;
+}
+async function issueAccountToken(u,kind){
+  const raw=token(),expires=now()+(kind==='verify'?86400000:1800000);
+  await transaction([['DELETE FROM account_tokens WHERE owner=? AND kind=?',u.id,kind],['INSERT INTO account_tokens(owner,kind,digest,expires) VALUES(?,?,?,?)',u.id,kind,hash(raw),expires]]);
+  try{await mailer.send(u.email,kind,raw);}catch{await run('DELETE FROM account_tokens WHERE owner=? AND kind=? AND digest=?',u.id,kind,hash(raw));console.error('Account mail delivery failed');return false;}
+  return true;
+}
+async function accountToken(raw,kind){
+  if(typeof raw!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(raw))fail(400,'Ссылка недействительна или устарела');
+  const row=await query('SELECT owner FROM account_tokens WHERE digest=? AND kind=? AND expires>?',hash(raw),kind,now());
+  if(!row)fail(400,'Ссылка недействительна или устарела');return row;
 }
 async function isAdmin(id){return !!await query('SELECT owner FROM admins WHERE owner=?',id);}
 async function admin(req){
@@ -416,20 +429,53 @@ const app=http.createServer(async(req,res)=>{
       limit('auth:'+ip,12,300000);
       const b=await input(req),email=text(b.email,254).toLowerCase(),pass=b.password;
       if(typeof pass!=='string'||pass.length>128)fail(400,'Некорректный пароль');
-      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||pass.length<12)fail(400,'Введите email и пароль от 12 символов');
+      if(!validMailbox(email)||pass.length<12)fail(400,'Введите email и пароль от 12 символов');
       if(p.endsWith('register')){
         if(await query('SELECT id FROM users WHERE email=?',email))fail(409,'Аккаунт уже существует');
         const id=randomUUID();try{await run('INSERT INTO users(id,email,password,registered_at) VALUES(?,?,?,?)',id,email,password(pass),now());}catch(e){if(e.code==='ER_DUP_ENTRY'||String(e.message).includes('UNIQUE constraint failed'))fail(409,'Аккаунт уже существует');throw e;}await session(res,id);
       }else{
         const u=await query('SELECT * FROM users WHERE email=?',email);
         const valid=matches(pass,u?.password||('0'.repeat(32)+':'+'0'.repeat(128)));
-        if(!u||!valid)fail(401,'Неверный email или пароль');await session(res,u.id);
+        if(!u||!valid)fail(401,'Неверный email или пароль');unlock=lock(u.id);const fresh=await query('SELECT password FROM users WHERE id=?',u.id);if(!fresh||fresh.password!==u.password)fail(401,'Войдите заново');await session(res,u.id);
       }
       return json(res,{email});
     }
     if(m==='POST'&&p==='/api/logout'){
       const t=cookie(req);if(t)await run('DELETE FROM sessions WHERE hash=?',hash(t));
       res.setHeader('Set-Cookie','viewly=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+(secure?'; Secure':''));
+      return json(res,{ok:true});
+    }
+    if(p==='/api/auth/capabilities'&&m==='GET')return json(res,{email:mailer.enabled});
+    if(p==='/api/account/verify/request'&&m==='POST'){
+      const u=await user(req);if(!mailer.enabled)fail(503,'Отправка писем пока не настроена');
+      limit('verify-ip:'+ip,20,3600000);limit('verify:'+u.id,3,3600000);unlock=lock(u.id);
+      if(u.verified_at)return json(res,{ok:true});
+      if(!await issueAccountToken(u,'verify'))fail(503,'Не удалось отправить письмо. Попробуйте позже');
+      return json(res,{ok:true});
+    }
+    if(p==='/api/auth/verify'&&m==='POST'){
+      limit('verify-token:'+ip,30,300000);const b=await input(req),row=await accountToken(b.token,'verify');unlock=lock(row.owner);await accountToken(b.token,'verify');
+      await transaction([['UPDATE users SET verified_at=? WHERE id=?',now(),row.owner],['DELETE FROM account_tokens WHERE owner=? AND kind=?',row.owner,'verify']]);return json(res,{ok:true});
+    }
+    if(p==='/api/auth/recovery'&&m==='POST'){
+      if(!mailer.enabled)fail(503,'Восстановление по email пока не настроено');
+      limit('recovery-ip:'+ip,12,3600000);const b=await input(req),email=typeof b.email==='string'?b.email.trim().toLowerCase():'';
+      if(!validMailbox(email))fail(400,'Введите корректный email');
+      limit('recovery:'+hash(email),3,3600000);
+      const u=await query('SELECT id,email,verified_at FROM users WHERE email=?',email);
+      // Uniform public response; email recovery requires proven mailbox ownership.
+      // Admin credentials are recovered by the server operator, never by email alone.
+      if(u?.verified_at&&!await isAdmin(u.id)&&!busyOwners.has(u.id)){
+        unlock=lock(u.id);await issueAccountToken(u,'reset');
+      }
+      return json(res,{ok:true});
+    }
+    if(p==='/api/auth/reset'&&m==='POST'){
+      limit('reset-token:'+ip,20,300000);const b=await input(req);
+      if(typeof b.password!=='string'||b.password.length<12||b.password.length>128)fail(400,'Новый пароль: 12–128 символов');
+      const row=await accountToken(b.token,'reset');unlock=lock(row.owner);await accountToken(b.token,'reset');
+      if(await isAdmin(row.owner))fail(400,'Ссылка недействительна или устарела');
+      await transaction([['UPDATE users SET password=? WHERE id=?',password(b.password),row.owner],['DELETE FROM sessions WHERE user_id=?',row.owner],['DELETE FROM account_tokens WHERE owner=?',row.owner]]);
       return json(res,{ok:true});
     }
     if(p==='/api/account/sessions'&&['GET','DELETE'].includes(m)){
@@ -442,7 +488,7 @@ const app=http.createServer(async(req,res)=>{
       const b=await input(req),row=await query('SELECT password FROM users WHERE id=?',u.id);
       if(typeof b.current!=='string'||b.current.length>128||!matches(b.current,row.password))fail(403,'Неверный текущий пароль');
       if(typeof b.next!=='string'||b.next.length<12||b.next.length>128||b.next===b.current)fail(400,'Новый пароль: 12–128 символов, отличается от текущего');
-      await transaction([['UPDATE users SET password=? WHERE id=?',password(b.next),u.id],['DELETE FROM sessions WHERE user_id=?',u.id]]);
+      await transaction([['UPDATE users SET password=? WHERE id=?',password(b.next),u.id],['DELETE FROM sessions WHERE user_id=?',u.id],['DELETE FROM account_tokens WHERE owner=? AND kind=?',u.id,'reset']]);
       res.setHeader('Set-Cookie','viewly=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+(secure?'; Secure':''));return json(res,{ok:true});
     }
     if(m==='GET'&&p==='/api/me'){const u=await user(req);const plan=await entitlement(u.id);return json(res,{...u,usedBytes:await usage(u.id),quotaBytes:plan.storageBytes,plan,isAdmin:await isAdmin(u.id)});}
