@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
-import { mkdir, writeFile, readFile, rm, stat } from 'node:fs/promises';
+import { mkdir, writeFile, readdir, rm, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
@@ -174,8 +174,10 @@ const app=http.createServer(async(req,res)=>{
         await writeFile(path.join(dir,'original'),bytes,{mode:0o600});
         let pages;
         try{
-          const r=await execute(process.env.PYTHON||path.join(root,'.venv','bin','python'),[path.join(root,'renderer.py'),dir,proj.id.slice(0,8)],{timeout:45000,maxBuffer:16384});
-          pages=Number(r.stdout.trim());
+          await execute(process.env.PYTHON||path.join(root,'.venv','bin','python'),[path.join(root,'renderer.py'),dir,proj.id.slice(0,8)],{timeout:45000,maxBuffer:16384});
+          const rendered=(await readdir(dir)).filter(n=>/^[1-9][0-9]*\.jpg$/.test(n));
+          pages=rendered.length;
+          if(!Array.from({length:pages},(_,i)=>String(i+1)+'.jpg').every(n=>rendered.includes(n)))throw Error('Missing pages');
         }catch{fail(422,'Не удалось обработать файл. Поддерживаются PDF, PNG и JPEG.');}
         if(!Number.isInteger(pages)||pages<1||pages>30)fail(422,'Некорректное количество страниц');
         if(query('SELECT count(*) n FROM files WHERE project=?',proj.id).n>=20)fail(409,'Максимум 20 файлов');
