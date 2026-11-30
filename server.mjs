@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { openDatabase } from './db.mjs';
-import { normalizePortfolio, normalizeLead, publicPage } from './portfolio.mjs';
+import { normalizePortfolio, normalizeLead, publicPage, imageIds } from './portfolio.mjs';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash, createHmac } from 'node:crypto';
 import { mkdir, writeFile, readdir, rm, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
@@ -177,14 +177,21 @@ const app=http.createServer(async(req,res)=>{
     if(m==='GET'&&p==='/style.css')return await send(res,path.join(root,'public','style.css'),'text/css; charset=utf-8');
     if(m==='GET'&&p==='/portfolio.css')return await send(res,path.join(root,'public','portfolio.css'),'text/css; charset=utf-8');
     if(m==='GET'&&p==='/portfolio.js')return await send(res,path.join(root,'public','portfolio.js'),'text/javascript; charset=utf-8');
-    const publicRoute=/^\/p\/([a-z0-9-]{3,48})(?:\/image\/([a-f0-9-]{36})|\/(lead))?$/.exec(p);
+    const draftRoute=/^\/api\/portfolio\/preview(?:\/case\/([a-z0-9-]{3,48}))?$/.exec(p);
+    if(draftRoute&&m==='GET'){
+      const u=await user(req),row=await query('SELECT draft FROM portfolios WHERE owner=?',u.id);
+      if(!row)fail(404,'Сначала сохраните черновик');
+      const html=publicPage(JSON.parse(row.draft),{caseKey:draftRoute[1]||null,preview:true});
+      res.setHeader('X-Robots-Tag','noindex, nofollow');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html);
+    }
+    const publicRoute=/^\/p\/([a-z0-9-]{3,48})(?:\/image\/([a-f0-9-]{36})|\/(lead)|\/case\/([a-z0-9-]{3,48}))?$/.exec(p);
     if(publicRoute){
-      const [,slug,imageId,lead]=publicRoute;
+      const [,slug,imageId,lead,caseKey]=publicRoute;
       const row=await query('SELECT owner,published FROM portfolios WHERE slug=? AND published IS NOT NULL',slug);
       if(!row)fail(404,'Портфолио не опубликовано');
       const profile=JSON.parse(row.published);
       if(imageId&&m==='GET'){
-        if(!profile.cases.some(c=>c.image===imageId)||!await query('SELECT id FROM portfolio_images WHERE id=? AND owner=?',imageId,row.owner))fail(404,'Изображение не найдено');
+        if(!imageIds(profile).includes(imageId)||!await query('SELECT id FROM portfolio_images WHERE id=? AND owner=?',imageId,row.owner))fail(404,'Изображение не найдено');
         return await send(res,path.join(folder(imageId),'cover.jpg'),'image/jpeg');
       }
       if(lead&&m==='POST'){
@@ -199,19 +206,19 @@ const app=http.createServer(async(req,res)=>{
         await run('INSERT INTO portfolio_leads(id,owner,name,contact,message,created) VALUES(?,?,?,?,?,?)',randomUUID(),row.owner,b.name,b.contact,b.message,now());
         return json(res,{ok:true},201);
       }
-      if(!imageId&&!lead&&m==='GET'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(publicPage(profile));}
+      if(!imageId&&!lead&&m==='GET'){const html=publicPage(profile,{caseKey:caseKey||null});res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html);}
       fail(405,'Метод не поддерживается');
     }
     if(p==='/api/portfolio'&&['GET','PUT','DELETE'].includes(m)){
       const u=await user(req);
       if(m==='GET'){
         const row=await query('SELECT slug,draft,published FROM portfolios WHERE owner=?',u.id);
-        return json(res,{draft:row?JSON.parse(row.draft):null,published:!!row?.published,images:await all('SELECT id,bytes FROM portfolio_images WHERE owner=? ORDER BY created DESC',u.id)});
+        return json(res,{draft:row?normalizePortfolio(JSON.parse(row.draft)):null,published:!!row?.published,images:await all('SELECT id,bytes FROM portfolio_images WHERE owner=? ORDER BY created DESC',u.id)});
       }
       unlock=lock(u.id);
       if(m==='DELETE'){await run('UPDATE portfolios SET published=NULL WHERE owner=?',u.id);return json(res,{ok:true});}
       const b=await input(req,96*1024),profile=normalizePortfolio(b);
-      for(const id of new Set(profile.cases.map(c=>c.image).filter(Boolean)))if(!await query('SELECT id FROM portfolio_images WHERE id=? AND owner=?',id,u.id))fail(400,'Обложка не найдена');
+      for(const id of imageIds(profile))if(!await query('SELECT id FROM portfolio_images WHERE id=? AND owner=?',id,u.id))fail(400,'Обложка не найдена');
       const current=await query('SELECT slug,published FROM portfolios WHERE owner=?',u.id);
       if(current?.published&&current.slug!==profile.slug)fail(409,'Сначала снимите сайт с публикации для смены адреса');
       if(await query('SELECT owner FROM portfolios WHERE slug=? AND owner<>?',profile.slug,u.id))fail(409,'Этот адрес уже занят');
@@ -243,7 +250,7 @@ const app=http.createServer(async(req,res)=>{
       if(!await query('SELECT id FROM portfolio_images WHERE id=? AND owner=?',id,u.id))fail(404,'Обложка не найдена');
       if(m==='GET')return await send(res,path.join(folder(id),'cover.jpg'),'image/jpeg');
       const row=await query('SELECT draft,published FROM portfolios WHERE owner=?',u.id);
-      if(row&&[row.draft,row.published].filter(Boolean).some(value=>JSON.parse(value).cases.some(c=>c.image===id)))fail(409,'Сначала удалите обложку из черновика и опубликованного сайта');
+      if(row&&[row.draft,row.published].filter(Boolean).some(value=>imageIds(JSON.parse(value)).includes(id)))fail(409,'Сначала удалите обложку из черновика и опубликованного сайта');
       await run('DELETE FROM portfolio_images WHERE id=? AND owner=?',id,u.id);await removeFolder(id);return json(res,{ok:true});
     }
     if(p==='/api/portfolio/leads'&&m==='GET'){const u=await user(req);return json(res,await all('SELECT id,name,contact,message,created FROM portfolio_leads WHERE owner=? ORDER BY created DESC LIMIT 200',u.id));}
