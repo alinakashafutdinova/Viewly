@@ -2,9 +2,10 @@ import http from 'node:http';
 import { openDatabase } from './db.mjs';
 import { plans,effectivePlan } from './plans.mjs';
 import {createMailer,validMailbox} from './mail.mjs';
+import {localizeHtml,translate} from './i18n.mjs';
 import { normalizePortfolio, normalizeLead, publicPage, imageIds } from './portfolio.mjs';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash, createHmac } from 'node:crypto';
-import { mkdir, writeFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdir, writeFile, readdir, rm, stat, readFile } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
@@ -255,9 +256,10 @@ const app=http.createServer(async(req,res)=>{
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Frame-Options','DENY');
   res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
-  let unlock;
+  let unlock,lang='ru';
   try{
     const url=new URL(req.url,'http://localhost'),p=url.pathname,m=req.method;
+    lang=req.headers['x-viewly-language']==='en'||url.searchParams.get('lang')==='en'||url.searchParams.get('lang')!=='ru'&&/(?:^|;\\s*)viewly_lang=en(?:;|$)/.test(req.headers.cookie||'')?'en':'ru';
     const ip=req.socket.remoteAddress||'unknown';
     limit('all:'+ip,300);
     if(!['GET','HEAD'].includes(m)){
@@ -265,7 +267,11 @@ const app=http.createServer(async(req,res)=>{
       if(req.headers.origin&&req.headers.origin!==origin)fail(403,'Недопустимый источник запроса');
       if(req.headers['sec-fetch-site']==='cross-site')fail(403,'Недопустимый источник запроса');
     }
-    if(m==='GET'&&p==='/')return await send(res,path.join(root,'public','index.html'),'text/html; charset=utf-8');
+    if(m==='GET'&&p==='/'){
+      const html=localizeHtml(await readFile(path.join(root,'public','index.html'),'utf8'),lang);
+      res.setHeader('Content-Language',lang);res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html);
+    }
+    if(m==='GET'&&p==='/i18n.mjs')return await send(res,path.join(root,'i18n.mjs'),'text/javascript; charset=utf-8');
     if(m==='GET'&&p==='/app.js')return await send(res,path.join(root,'public','app.js'),'text/javascript; charset=utf-8');
     if(m==='GET'&&p==='/favicon.svg')return await send(res,path.join(root,'public','favicon.svg'),'image/svg+xml');
     if(m==='GET'&&p==='/style.css')return await send(res,path.join(root,'public','style.css'),'text/css; charset=utf-8');
@@ -765,7 +771,7 @@ const app=http.createServer(async(req,res)=>{
   }catch(e){
     if(res.headersSent){res.destroy();return;}
     if(!e.status)console.error('Request error:',e.message);
-    json(res,{error:e.status?e.message:'Внутренняя ошибка'},e.status||500);
+    json(res,{error:translate(e.status?e.message:'Внутренняя ошибка',lang)},e.status||500);
   }finally{unlock?.();}
 });
 app.requestTimeout=90000;
