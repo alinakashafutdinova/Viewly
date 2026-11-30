@@ -27,7 +27,7 @@ try{
   await page.locator('#newButton').click();await page.locator('#projectForm input[name=title]').fill('Брендинг');await page.locator('#projectForm input[name=client]').fill('Клиент');await page.locator('#projectForm button[type=submit]').click();
   await page.locator('.project h3').filter({hasText:'Брендинг'}).waitFor();
   await page.locator('#search').fill('нет такого');await page.locator('.empty').waitFor();await page.locator('#search').clear();
-  await page.locator('.project > details > summary').click();await page.locator('.dropzone input').setInputFiles(path.join(dir,'sample.pdf'));await page.locator('.dropzone button').click();
+  await page.locator('.project > details > summary').click();await page.locator('.dropzone input[type=file]').setInputFiles(path.join(dir,'sample.pdf'));await page.locator('.dropzone button[type=submit], .dropzone > button').click();
   await page.locator('.file strong').filter({hasText:'sample.pdf'}).waitFor({state:'visible',timeout:60000});
   await page.getByRole('button',{name:'Просмотр',exact:true}).click();await page.locator('#viewerImage').waitFor({state:'visible'});assert.equal(await page.locator('#pageCount').textContent(),'1 / 2');
   await page.locator('#viewerThumbs button[data-page="2"]').click();await page.locator('#viewerImage').waitFor({state:'visible'});assert.equal(await page.locator('#pageCount').textContent(),'2 / 2');
