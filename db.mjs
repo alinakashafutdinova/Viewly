@@ -26,7 +26,12 @@ CREATE TABLE IF NOT EXISTS subscriptions(owner CHAR(36) PRIMARY KEY, plan VARCHA
 CREATE TABLE IF NOT EXISTS plan_requests(owner CHAR(36) PRIMARY KEY, plan VARCHAR(16) NOT NULL, created BIGINT NOT NULL, FOREIGN KEY (owner) REFERENCES users(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS subscription_events(id CHAR(36) PRIMARY KEY, owner CHAR(36) NOT NULL, plan VARCHAR(16) NOT NULL, expires BIGINT NOT NULL, created BIGINT NOT NULL, FOREIGN KEY (owner) REFERENCES users(id) ON DELETE CASCADE, INDEX subscription_events_owner(owner,created));
 CREATE TABLE IF NOT EXISTS admins(owner CHAR(36) PRIMARY KEY, FOREIGN KEY (owner) REFERENCES users(id) ON DELETE CASCADE);
-CREATE TABLE IF NOT EXISTS admin_audit(id CHAR(36) PRIMARY KEY, actor VARCHAR(254) NOT NULL, target VARCHAR(254) NOT NULL, action VARCHAR(32) NOT NULL, detail VARCHAR(400) NOT NULL, created BIGINT NOT NULL, INDEX admin_audit_created(created));`.split(';').filter(x=>x.trim()))await pool.query(ddl);
+CREATE TABLE IF NOT EXISTS admin_audit(id CHAR(36) PRIMARY KEY, actor VARCHAR(254) NOT NULL, target VARCHAR(254) NOT NULL, action VARCHAR(32) NOT NULL, detail VARCHAR(400) NOT NULL, created BIGINT NOT NULL, INDEX admin_audit_created(created));
+CREATE TABLE IF NOT EXISTS trials(owner CHAR(36) PRIMARY KEY, created BIGINT NOT NULL, FOREIGN KEY (owner) REFERENCES users(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS promo_codes(id CHAR(36) PRIMARY KEY, digest CHAR(64) UNIQUE NOT NULL, label VARCHAR(100) NOT NULL, plan VARCHAR(16) NOT NULL, days INT NOT NULL, max_uses INT NOT NULL, expires BIGINT NOT NULL, disabled TINYINT NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS promo_uses(code_id CHAR(36) NOT NULL, owner CHAR(36) NOT NULL, created BIGINT NOT NULL, PRIMARY KEY(code_id,owner), FOREIGN KEY(code_id) REFERENCES promo_codes(id), FOREIGN KEY(owner) REFERENCES users(id));
+CREATE TABLE IF NOT EXISTS support_tickets(id CHAR(36) PRIMARY KEY, owner CHAR(36) NOT NULL, subject VARCHAR(160) NOT NULL, status VARCHAR(16) NOT NULL, created BIGINT NOT NULL, updated BIGINT NOT NULL, FOREIGN KEY(owner) REFERENCES users(id) ON DELETE CASCADE, INDEX support_owner(owner,updated), INDEX support_status(status,updated));
+CREATE TABLE IF NOT EXISTS support_messages(id CHAR(36) PRIMARY KEY, ticket_id CHAR(36) NOT NULL, actor VARCHAR(16) NOT NULL, message TEXT NOT NULL, created BIGINT NOT NULL, FOREIGN KEY(ticket_id) REFERENCES support_tickets(id) ON DELETE CASCADE, INDEX support_messages_ticket(ticket_id,created));`.split(';').filter(x=>x.trim()))await pool.query(ddl);
       for(const [table,column,definition] of [
         ['users','registered_at','BIGINT NULL'],
         ['projects','share_password','VARCHAR(200) NULL'],
@@ -81,7 +86,15 @@ CREATE TABLE IF NOT EXISTS subscription_events(id TEXT PRIMARY KEY, owner TEXT N
 CREATE INDEX IF NOT EXISTS subscription_events_owner ON subscription_events(owner,created);
 CREATE TABLE IF NOT EXISTS admins(owner TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS admin_audit(id TEXT PRIMARY KEY, actor TEXT NOT NULL, target TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL, created INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS admin_audit_created ON admin_audit(created);`);
+CREATE INDEX IF NOT EXISTS admin_audit_created ON admin_audit(created);
+CREATE TABLE IF NOT EXISTS trials(owner TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS promo_codes(id TEXT PRIMARY KEY,digest TEXT UNIQUE NOT NULL,label TEXT NOT NULL,plan TEXT NOT NULL,days INTEGER NOT NULL,max_uses INTEGER NOT NULL,expires INTEGER NOT NULL,disabled INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS promo_uses(code_id TEXT NOT NULL REFERENCES promo_codes(id),owner TEXT NOT NULL REFERENCES users(id),created INTEGER NOT NULL,PRIMARY KEY(code_id,owner));
+CREATE TABLE IF NOT EXISTS support_tickets(id TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,subject TEXT NOT NULL,status TEXT NOT NULL,created INTEGER NOT NULL,updated INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS support_owner ON support_tickets(owner,updated);
+CREATE INDEX IF NOT EXISTS support_status ON support_tickets(status,updated);
+CREATE TABLE IF NOT EXISTS support_messages(id TEXT PRIMARY KEY,ticket_id TEXT NOT NULL REFERENCES support_tickets(id) ON DELETE CASCADE,actor TEXT NOT NULL,message TEXT NOT NULL,created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS support_messages_ticket ON support_messages(ticket_id,created);`);
   if(!db.prepare('PRAGMA table_info(files)').all().some(c=>c.name==='stored_bytes'))db.exec('ALTER TABLE files ADD COLUMN stored_bytes INTEGER NOT NULL DEFAULT 0');
   for(const [table,column,definition] of [
     ['users','registered_at','INTEGER'],

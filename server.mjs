@@ -22,7 +22,7 @@ const MAX=20*1024*1024;
 const QUOTA=process.env.VIEWLY_QUOTA_BYTES===undefined?Infinity:Number(process.env.VIEWLY_QUOTA_BYTES);
 if(process.env.VIEWLY_QUOTA_BYTES!==undefined&&(!Number.isSafeInteger(QUOTA)||QUOTA<1))throw Error('Invalid VIEWLY_QUOTA_BYTES');
 async function entitlement(owner){return effectivePlan(await query('SELECT plan,expires FROM subscriptions WHERE owner=?',owner),now(),QUOTA);}
-async function billing(owner){const plan=await entitlement(owner),request=await query('SELECT plan,created FROM plan_requests WHERE owner=?',owner);const projectCount=Number((await query('SELECT COUNT(*) n FROM projects WHERE owner=?',owner)).n),leadCount=Number((await query('SELECT COUNT(*) n FROM portfolio_leads WHERE owner=?',owner)).n);return {plan,request:request?{...request,created:Number(request.created)}:null,usage:{projects:projectCount,leads:leadCount,storageBytes:await usage(owner)},plans:Object.values(plans),billingMode:'manual'};}
+async function billing(owner){const plan=await entitlement(owner),request=await query('SELECT plan,created FROM plan_requests WHERE owner=?',owner);const projectCount=Number((await query('SELECT COUNT(*) n FROM projects WHERE owner=?',owner)).n),leadCount=Number((await query('SELECT COUNT(*) n FROM portfolio_leads WHERE owner=?',owner)).n);return {plan,request:request?{...request,created:Number(request.created)}:null,usage:{projects:projectCount,leads:leadCount,storageBytes:await usage(owner)},plans:Object.values(plans),billingMode:'manual',trialAvailable:process.env.VIEWLY_TRIALS==='1'&&plan.id==='free'&&!await query('SELECT owner FROM trials WHERE owner=?',owner)&&!await query('SELECT id FROM subscription_events WHERE owner=? AND plan<>? LIMIT 1',owner,'free')};}
 const busyOwners=new Set();
 function lock(owner){if(busyOwners.has(owner))fail(409,'Другая операция с проектом ещё выполняется');busyOwners.add(owner);return ()=>busyOwners.delete(owner);}
 async function usage(owner){const r=await query('SELECT COALESCE(SUM(files.stored_bytes),0) n FROM files JOIN projects ON projects.id=files.project WHERE projects.owner=?',owner);const images=await query('SELECT COALESCE(SUM(bytes),0) n FROM portfolio_images WHERE owner=?',owner);return Number(r.n)+Number(images.n);}
@@ -124,6 +124,28 @@ async function adminUsers(url){
   const total=Number((await query('SELECT COUNT(*) n'+from,...args)).n);
   const rows=await all('SELECT u.id,u.email,u.registered_at,s.plan,s.expires,r.plan AS requested_plan,a.owner AS admin_id,(SELECT COUNT(*) FROM projects p WHERE p.owner=u.id) AS projects'+from+' ORDER BY u.email,u.id LIMIT 30 OFFSET '+((page-1)*30),...args);
   return {total,page,items:rows.map(r=>({id:r.id,email:r.email,registeredAt:r.registered_at===null?null:Number(r.registered_at),plan:effectivePlan(r,now(),QUOTA),requestedPlan:r.requested_plan||null,isAdmin:!!r.admin_id,projects:Number(r.projects)}))};
+}
+function grantStatements(owner,plan,expires){return [['DELETE FROM subscriptions WHERE owner=?',owner],['INSERT INTO subscriptions(owner,plan,expires) VALUES(?,?,?)',owner,plan,expires],['DELETE FROM plan_requests WHERE owner=?',owner],['INSERT INTO subscription_events(id,owner,plan,expires,created) VALUES(?,?,?,?,?)',randomUUID(),owner,plan,expires,now()]];}
+async function promoList(){return all('SELECT p.id,p.label,p.plan,p.days,p.max_uses,p.expires,p.disabled,(SELECT COUNT(*) FROM promo_uses WHERE code_id=p.id) AS used FROM promo_codes p ORDER BY p.expires DESC,p.id LIMIT 200');}
+async function supportList(owner=null,closed=false){
+  return all('SELECT t.id,t.subject,t.status,t.created,t.updated'+(owner?'':',u.email')+' FROM support_tickets t'+(owner?' WHERE t.owner=?':' JOIN users u ON u.id=t.owner WHERE t.status=?')+' ORDER BY t.updated DESC,t.id DESC LIMIT '+(owner?20:100),owner|| (closed?'closed':'open'));
+}
+async function supportTicket(id,owner=null){
+  const t=await query('SELECT t.id,t.owner,t.subject,t.status,t.created,t.updated,u.email FROM support_tickets t JOIN users u ON u.id=t.owner WHERE t.id=?'+(owner?' AND t.owner=?':''),id,...(owner?[owner]:[]));
+  if(!t)fail(404,'Обращение не найдено');return t;
+}
+async function supportDetail(t){const {owner,...safe}=t;return {...safe,messages:await all('SELECT id,actor,message,created FROM support_messages WHERE ticket_id=? ORDER BY created,id',t.id)};}
+async function supportChange(t,b,actor){
+  if(b.status!==undefined){
+    if(!['open','closed'].includes(b.status))fail(400,'Некорректный статус');
+    await run('UPDATE support_tickets SET status=?,updated=? WHERE id=?',b.status,now(),t.id);
+  }else{
+    if(t.status==='closed')fail(409,'Сначала откройте обращение');
+    const message=text(b.message,2000);
+    if(Number((await query('SELECT COUNT(*) n FROM support_messages WHERE ticket_id=?',t.id)).n)>=50)fail(409,'Лимит сообщений достигнут');
+    await transaction([['INSERT INTO support_messages(id,ticket_id,actor,message,created) VALUES(?,?,?,?,?)',randomUUID(),t.id,actor,message,now()],['UPDATE support_tickets SET updated=? WHERE id=?',now(),t.id]]);
+  }
+  return supportDetail(await supportTicket(t.id,t.owner));
 }
 async function owned(req,id){
   const u=await user(req);
@@ -407,6 +429,27 @@ const app=http.createServer(async(req,res)=>{
       if(m==='GET'&&p==='/api/admin/overview')return json(res,await adminOverview());
       if(m==='GET'&&p==='/api/admin/users')return json(res,await adminUsers(url));
       if(m==='GET'&&p==='/api/admin/audit')return json(res,await all('SELECT actor,target,action,detail,created FROM admin_audit ORDER BY created DESC,id DESC LIMIT 100'));
+      if(p==='/api/admin/promos'&&m==='GET')return json(res,await promoList());
+      if(p==='/api/admin/promos'&&m==='POST'){
+        const b=await input(req);await reauthAdmin(u,b.password);
+        unlock=lock('promo-admin');
+        if(!['pro','business'].includes(b.plan)||!Number.isInteger(b.days)||b.days<1||b.days>30||!Number.isInteger(b.maxUses)||b.maxUses<1||b.maxUses>100||!Number.isInteger(b.validDays)||b.validDays<1||b.validDays>90)fail(400,'Проверьте параметры промокода');
+        if(Number((await query('SELECT COUNT(*) n FROM promo_codes')).n)>=200)fail(409,'Лимит промокодов достигнут');
+        const label=text(b.label,100),code=randomBytes(16).toString('hex').toUpperCase(),id=randomUUID(),expires=now()+b.validDays*86400000;
+        await transaction([['INSERT INTO promo_codes(id,digest,label,plan,days,max_uses,expires) VALUES(?,?,?,?,?,?,?)',id,hash(code),label,b.plan,b.days,b.maxUses,expires],audit(u.email,label,'promo_created',b.plan+' / '+b.days+' дней')]);return json(res,{code,id},201);
+      }
+      const promoRoute=/^\/api\/admin\/promos\/([a-f0-9-]{36})\/disable$/.exec(p);
+      if(promoRoute&&m==='POST'){
+        const b=await input(req);await reauthAdmin(u,b.password);unlock=lock('promo:'+promoRoute[1]);
+        const c=await query('SELECT label FROM promo_codes WHERE id=?',promoRoute[1]);if(!c)fail(404,'Промокод не найден');
+        await transaction([['UPDATE promo_codes SET disabled=1 WHERE id=?',promoRoute[1]],audit(u.email,c.label,'promo_disabled','Новые активации отключены')]);return json(res,{ok:true});
+      }
+      if(p==='/api/admin/support'&&m==='GET')return json(res,await supportList(null,url.searchParams.get('closed')==='1'));
+      const supportAdmin=/^\/api\/admin\/support\/([a-f0-9-]{36})$/.exec(p);
+      if(supportAdmin&&['GET','POST'].includes(m)){
+        const id=supportAdmin[1];if(m==='GET')return json(res,await supportDetail(await supportTicket(id)));
+        unlock=lock('support:'+id);const t=await supportTicket(id),b=await input(req);limit('support:'+u.id,30,60000);return json(res,await supportChange(t,b,'support'));
+      }
       const targetRoute=/^\/api\/admin\/users\/([a-f0-9-]{36})\/(plan|sessions)$/.exec(p);
       if(targetRoute&&m==='POST'){
         const [,id,action]=targetRoute,b=await input(req);await reauthAdmin(u,b.password);
@@ -431,6 +474,42 @@ const app=http.createServer(async(req,res)=>{
     }
     if(m==='GET'&&p==='/api/plans')return json(res,Object.values(plans));
     if(p==='/api/billing'&&m==='GET'){const u=await user(req);return json(res,await billing(u.id));}
+    if(p==='/api/billing/history'&&m==='GET'){const u=await user(req);return json(res,await all('SELECT plan,expires,created FROM subscription_events WHERE owner=? ORDER BY created DESC,id DESC LIMIT 100',u.id));}
+    if(p==='/api/billing/trial'&&m==='POST'){
+      const u=await user(req);unlock=lock(u.id);
+      if(process.env.VIEWLY_TRIALS!=='1')fail(403,'Пробный период пока отключён');
+      if(!(await billing(u.id)).trialAvailable)fail(409,'Пробный период недоступен');
+      const expires=now()+7*86400000;
+      await transaction([['INSERT INTO trials(owner,created) VALUES(?,?)',u.id,now()],...grantStatements(u.id,'pro',expires)]);
+      return json(res,await billing(u.id),201);
+    }
+    if(p==='/api/billing/redeem'&&m==='POST'){
+      const u=await user(req);unlock=lock(u.id);limit('promo:'+u.id,8,300000);
+      const b=await input(req),code=typeof b.code==='string'?b.code.trim().toUpperCase():'';
+      if(!/^[A-F0-9]{32}$/.test(code))fail(400,'Промокод недействителен');
+      const c=await query('SELECT * FROM promo_codes WHERE digest=?',hash(code));if(!c)fail(400,'Промокод недействителен');
+      const release=lock('promo:'+c.id),ownerRelease=unlock;unlock=()=>{release();ownerRelease();};
+      const current=await query('SELECT * FROM promo_codes WHERE id=?',c.id);
+      if(current.disabled||Number(current.expires)<=now()||Number((await query('SELECT COUNT(*) n FROM promo_uses WHERE code_id=?',c.id)).n)>=Number(current.max_uses))fail(409,'Промокод недоступен');
+      if((await entitlement(u.id)).id!=='free'||await query('SELECT owner FROM promo_uses WHERE code_id=? AND owner=?',c.id,u.id))fail(409,'Код доступен только на Free и один раз на аккаунт');
+      const expires=now()+Number(current.days)*86400000;
+      await transaction([['INSERT INTO promo_uses(code_id,owner,created) VALUES(?,?,?)',c.id,u.id,now()],...grantStatements(u.id,current.plan,expires)]);
+      return json(res,await billing(u.id),201);
+    }
+    if(p==='/api/support'&&['GET','POST'].includes(m)){
+      const u=await user(req);
+      if(m==='GET')return json(res,await supportList(u.id));
+      unlock=lock(u.id);limit('support:'+u.id,10,3600000);
+      if(Number((await query('SELECT COUNT(*) n FROM support_tickets WHERE owner=?',u.id)).n)>=20)fail(409,'Достигнут лимит обращений');
+      const b=await input(req),subject=text(b.subject,160),message=text(b.message,2000),id=randomUUID(),created=now();
+      await transaction([['INSERT INTO support_tickets(id,owner,subject,status,created,updated) VALUES(?,?,?,?,?,?)',id,u.id,subject,'open',created,created],['INSERT INTO support_messages(id,ticket_id,actor,message,created) VALUES(?,?,?,?,?)',randomUUID(),id,'user',message,created]]);
+      return json(res,await supportDetail(await supportTicket(id,u.id)),201);
+    }
+    const supportRoute=/^\/api\/support\/([a-f0-9-]{36})$/.exec(p);
+    if(supportRoute&&['GET','POST'].includes(m)){
+      const u=await user(req),id=supportRoute[1];if(m==='GET')return json(res,await supportDetail(await supportTicket(id,u.id)));
+      unlock=lock('support:'+id);const t=await supportTicket(id,u.id),b=await input(req);limit('support:'+u.id,30,60000);return json(res,await supportChange(t,b,'user'));
+    }
     if(p==='/api/billing/request'&&['POST','DELETE'].includes(m)){
       const u=await user(req);unlock=lock(u.id);
       if(m==='DELETE'){await run('DELETE FROM plan_requests WHERE owner=?',u.id);return json(res,{ok:true});}
