@@ -20,6 +20,14 @@ try{
   const owner=await browser.newContext({viewport:{width:1440,height:900}});
   const page=await owner.newPage(),errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('Browser error:',e.stack||e.message);});
   await page.goto(origin);await page.locator('#welcome').waitFor({state:'visible'});
+  await page.locator('#languageSwitch').click();await page.locator('html[lang=en]').waitFor();await page.locator('#welcome').waitFor();
+  await page.locator('#landingPlans .landing-price').nth(2).waitFor();
+  assert.match(await page.locator('#heroStart').textContent(),/Get started free/);
+  assert.match(await page.locator('#landingPlans').textContent(),/files per project/);
+  await page.screenshot({path:'test-artifacts/landing-en.png',fullPage:true,animations:'disabled'});
+  await page.locator('#heroStart').click();assert.equal(await page.locator('#authTitle').textContent(),'Create your account');
+  await page.locator('#backHome').click();await page.reload();await page.locator('#welcome').waitFor();assert.equal(await page.locator('html').getAttribute('lang'),'en');
+  await page.locator('#languageSwitch').click();await page.locator('html[lang=ru]').waitFor();await page.locator('#welcome').waitFor();
   await page.locator('#theme').click();const theme=await page.locator('html').getAttribute('data-theme');await page.reload();assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
   await page.locator('#landingPlans .landing-price').nth(2).waitFor();
   assert.equal(await page.locator('#landingPlans .landing-price').count(),3);

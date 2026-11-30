@@ -22,6 +22,11 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     let ready=false;
     for(let i=0;i<80;i++){try{ready=(await call('/api/health')).ok;if(ready)break;}catch{}await new Promise(r=>setTimeout(r,100));}
     assert.ok(ready,'server ready');
+    const english=await status('/?lang=en',200);assert.equal(english.headers.get('content-language'),'en');const enHtml=await english.text();assert.ok(enHtml.includes('<html lang="en">'));assert.ok(enHtml.includes('Manage projects.'));assert.ok(enHtml.includes('Get started free'));
+    const remembered=await status('/',200,'GET',undefined,{Cookie:'foo=1; viewly_lang=en'});assert.equal(remembered.headers.get('content-language'),'en');
+    const russian=await status('/?lang=ru',200,'GET',undefined,{Cookie:'viewly_lang=en'});assert.equal(russian.headers.get('content-language'),'ru');
+    await status('/i18n.mjs',200);
+    const error=await(await status('/api/projects',401,'GET',undefined,{'X-Viewly-Language':'en'})).json();assert.equal(error.error,'Sign in to your account');
     const register=async(email)=>{const r=await status('/api/register',200,'POST',{email,password:'Strong-pass-123'});return {Cookie:r.headers.get('set-cookie').split(';')[0]};};
     const email=randomUUID()+'@example.test';
     const otherEmail=randomUUID()+'@example.test',owner=await register(email),other=await register(otherEmail);

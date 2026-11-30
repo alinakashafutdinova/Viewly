@@ -100,10 +100,10 @@ async function user(req){
   const u=await query('SELECT users.id, email, verified_at FROM sessions JOIN users ON users.id=sessions.user_id WHERE hash=? AND expires>?',hash(t),now());
   if(!u)fail(401,'Войдите в аккаунт');return u;
 }
-async function issueAccountToken(u,kind){
+async function issueAccountToken(u,kind,lang){
   const raw=token(),expires=now()+(kind==='verify'?86400000:1800000);
   await transaction([['DELETE FROM account_tokens WHERE owner=? AND kind=?',u.id,kind],['INSERT INTO account_tokens(owner,kind,digest,expires) VALUES(?,?,?,?)',u.id,kind,hash(raw),expires]]);
-  try{await mailer.send(u.email,kind,raw);}catch{await run('DELETE FROM account_tokens WHERE owner=? AND kind=? AND digest=?',u.id,kind,hash(raw));console.error('Account mail delivery failed');return false;}
+  try{await mailer.send(u.email,kind,raw,lang);}catch{await run('DELETE FROM account_tokens WHERE owner=? AND kind=? AND digest=?',u.id,kind,hash(raw));console.error('Account mail delivery failed');return false;}
   return true;
 }
 async function accountToken(raw,kind){
@@ -457,7 +457,7 @@ const app=http.createServer(async(req,res)=>{
       const u=await user(req);if(!mailer.enabled)fail(503,'Отправка писем пока не настроена');
       limit('verify-ip:'+ip,20,3600000);limit('verify:'+u.id,3,3600000);unlock=lock(u.id);
       if(u.verified_at)return json(res,{ok:true});
-      if(!await issueAccountToken(u,'verify'))fail(503,'Не удалось отправить письмо. Попробуйте позже');
+      if(!await issueAccountToken(u,'verify',lang))fail(503,'Не удалось отправить письмо. Попробуйте позже');
       return json(res,{ok:true});
     }
     if(p==='/api/auth/verify'&&m==='POST'){
@@ -473,7 +473,7 @@ const app=http.createServer(async(req,res)=>{
       // Uniform public response; email recovery requires proven mailbox ownership.
       // Admin credentials are recovered by the server operator, never by email alone.
       if(u?.verified_at&&!await isAdmin(u.id)&&!busyOwners.has(u.id)){
-        unlock=lock(u.id);await issueAccountToken(u,'reset');
+        unlock=lock(u.id);await issueAccountToken(u,'reset',lang);
       }
       return json(res,{ok:true});
     }

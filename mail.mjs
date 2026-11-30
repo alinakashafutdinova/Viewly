@@ -11,12 +11,12 @@ export function createMailer(data,env=process.env){
   if(!['http:','https:'].includes(origin.protocol)||origin.username||origin.password||origin.pathname!=='/'||origin.search||origin.hash||production&&origin.protocol!=='https:')throw Error('Invalid VIEWLY_ORIGIN');
   const from=env.VIEWLY_MAIL_FROM,command=env.VIEWLY_SENDMAIL||'/usr/sbin/sendmail';
   if(mode==='sendmail'&&(!validMailbox(from)||!path.isAbsolute(command)))throw Error('Configure VIEWLY_MAIL_FROM and an absolute VIEWLY_SENDMAIL path');
-  return {enabled:mode!=='off',async send(email,kind,token){
+  return {enabled:mode!=='off',async send(email,kind,token,lang='ru'){
     if(mode==='off'||!validMailbox(email))throw Error('Mail unavailable');
-    const link=origin.origin+'/#'+kind+'='+token;
+    const link=origin.origin+'/?lang='+(lang==='en'?'en':'ru')+'#'+kind+'='+token;
     const subject=kind==='verify'?'Confirm your Viewly email':'Reset your Viewly password';
-    const message=kind==='verify'?'Подтвердите электронную почту. Ссылка действует 24 часа.':'Установите новый пароль. Ссылка действует 30 минут.';
-    const body=message+'\n\n'+link+'\n\nЕсли вы не отправляли запрос, проигнорируйте это письмо.\nViewly';
+    const message=lang==='en'?(kind==='verify'?'Verify your email address. This link expires in 24 hours.':'Choose a new password. This link expires in 30 minutes.'):kind==='verify'?'Подтвердите электронную почту. Ссылка действует 24 часа.':'Установите новый пароль. Ссылка действует 30 минут.';
+    const body=message+'\n\n'+link+'\n\n'+(lang==='en'?'If you did not request this, ignore this email.':'Если вы не отправляли запрос, проигнорируйте это письмо.')+'\nViewly';
     if(mode==='spool'){
       const dir=path.join(data,'mail-outbox');await mkdir(dir,{recursive:true,mode:0o700});
       await writeFile(path.join(dir,randomUUID()+'.json'),JSON.stringify({to:email,kind,subject,link,body},null,2),{mode:0o600,flag:'wx'});return;
