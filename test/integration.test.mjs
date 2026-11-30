@@ -14,7 +14,7 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
   const sock=net.createServer();sock.listen(0,'127.0.0.1');await once(sock,'listening');
   const port=sock.address().port;await new Promise(r=>sock.close(r));
   const python=process.env.PYTHON||path.resolve('.venv/bin/python');
-  const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',VIEWLY_DATA:dir,NODE_ENV:'test',PYTHON:python,VIEWLY_QUOTA_BYTES:'300000'},stdio:'inherit'});
+  const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',VIEWLY_DATA:dir,NODE_ENV:'test',PYTHON:python,VIEWLY_QUOTA_BYTES:'1048576'},stdio:'inherit'});
   const origin='http://127.0.0.1:'+port;
   const call=(p,method='GET',data,headers={})=>fetch(origin+p,{method,headers:{...(data!==undefined?{'Content-Type':'application/json'}:{}),...headers},...(data!==undefined?{body:JSON.stringify(data)}:{})});
   const status=async(p,expected,method='GET',data,headers={})=>{const r=await call(p,method,data,headers);assert.equal(r.status,expected,p+': '+(r.status!==expected?await r.text():''));return r;};
@@ -75,7 +75,7 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     assert.equal(list[0].title,'Updated');
     const before=await(await status('/api/me',200,'GET',undefined,owner)).json();
     assert.ok(before.usedBytes>0);
-    const big=await fetch(origin+base+'/files',{method:'POST',headers:{...owner,'X-File-Name':'big.png'},body:Buffer.alloc(300001)});
+    const big=await fetch(origin+base+'/files',{method:'POST',headers:{...owner,'X-File-Name':'big.png'},body:Buffer.alloc(1048577)});
     assert.equal(big.status,413);
     await status('/api/owner/files/'+image.meta.id,404,'DELETE',undefined,other);
     await status('/api/owner/files/'+image.meta.id,200,'DELETE',undefined,owner);
