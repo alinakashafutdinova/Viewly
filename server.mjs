@@ -104,7 +104,25 @@ async function shared(req){
   const p=await query('SELECT * FROM projects WHERE share_hash=? AND expires>?',hash(t),now());
   if(!p)fail(404,'Ссылка истекла или отозвана');return p;
 }
-async function project(p){return {id:p.id,title:p.title,client:p.client,expires:p.expires,released:!!p.released,created:p.created,files:await all('SELECT id,name,pages,bytes FROM files WHERE project=?',p.id)};}
+const decisionKinds=['approved','changes','pending'];
+async function fileFeedback(id){
+  const events=await all('SELECT id,page,actor,kind,message,resolved,created FROM feedback WHERE file_id=? ORDER BY created ASC,id ASC',id);
+  return {events:events.map(e=>({...e,resolved:!!e.resolved})),status:events.filter(e=>decisionKinds.includes(e.kind)).at(-1)?.kind||'pending'};
+}
+async function project(p){
+  const files=await all(`SELECT f.id,f.name,f.pages,f.bytes,
+  COALESCE((SELECT kind FROM feedback WHERE file_id=f.id AND kind IN ('approved','changes','pending') ORDER BY created DESC,id DESC LIMIT 1),'pending') AS review_status,
+  (SELECT COUNT(*) FROM feedback WHERE file_id=f.id AND kind='comment' AND resolved=0) AS open_comments
+  FROM files f WHERE f.project=? ORDER BY f.id`,p.id);
+  return {id:p.id,title:p.title,client:p.client,expires:p.expires,released:!!p.released,created:p.created,files:files.map(f=>({...f,open_comments:Number(f.open_comments)}))};
+}
+async function feedbackAccess(req,mode,id){
+  const f=await query('SELECT * FROM files WHERE id=?',id);
+  if(!f)fail(404,'Файл не найден');
+  const proj=mode==='owner'?await owned(req,f.project):await shared(req);
+  if(proj.id!==f.project)fail(404,'Файл не найден');
+  return {f,proj};
+}
 function folder(id){return path.join(data,id);}
 async function send(res,file,type,disposition){
   const info=await stat(file).catch(()=>null);
@@ -230,6 +248,46 @@ const app=http.createServer(async(req,res)=>{
         await run('INSERT INTO files(id,project,name,pages,bytes,stored_bytes) VALUES(?,?,?,?,?,?)',id,proj.id,name,pages,bytes.length,stored);
         return json(res,{id,name,pages,bytes:bytes.length},201);
       }catch(e){await rm(dir,{recursive:true,force:true});throw e;}finally{rendering--;}
+    }
+    const feedbackRoute=/^\/api\/(owner|shared)\/files\/([a-f0-9-]{36})\/feedback(?:\/([a-f0-9-]{36}))?$/.exec(p);
+    if(feedbackRoute){
+      const [,mode,id,eventId]=feedbackRoute;
+      let {f,proj}=await feedbackAccess(req,mode,id);
+      if(m==='GET'&&!eventId)return json(res,await fileFeedback(id));
+      if(!['POST','PATCH'].includes(m))fail(405,'Метод не поддерживается');
+      limit('feedback:'+ip,60);
+      const b=await input(req);
+      unlock=lock(proj.owner);
+      ({f,proj}=await feedbackAccess(req,mode,id));
+      if(m==='POST'&&!eventId){
+        const kind=b.kind;
+        if(!['comment',...decisionKinds].includes(kind))fail(400,'Некорректное действие');
+        let page=0,message='';
+        if(kind==='comment'){
+          page=b.page;if(!Number.isInteger(page)||page<1||page>f.pages)fail(400,'Страница не найдена');
+          message=text(b.message,2000);
+        }else{
+          if(mode==='owner'&&kind!=='pending'||mode==='shared'&&kind==='pending')fail(403,'Недостаточно прав');
+          if(kind==='changes')message=text(b.message,2000);
+          else if(b.message!==undefined&&b.message!=='')message=text(b.message,2000);
+          if(kind==='approved'&&(await query("SELECT COUNT(*) n FROM feedback WHERE file_id=? AND kind='comment' AND resolved=0 AND actor='shared'",id)).n>0)fail(409,'Сначала закройте открытые замечания клиента');
+        }
+        const count=await query('SELECT COUNT(*) n FROM feedback WHERE file_id=?',id);
+        if(Number(count.n)>=300)fail(409,'Достигнут лимит истории работы');
+        const prev=await query('SELECT MAX(created) n FROM feedback WHERE file_id=?',id);
+        const created=Math.max(now(),Number(prev.n||0)+1);
+        await run('INSERT INTO feedback(id,file_id,page,actor,kind,message,resolved,created) VALUES(?,?,?,?,?,?,?,?)',randomUUID(),id,page,mode,kind,message,0,created);
+        return json(res,await fileFeedback(id),201);
+      }
+      if(m==='PATCH'&&eventId){
+        if(mode!=='owner')fail(403,'Только исполнитель может закрыть замечание');
+        if(typeof b.resolved!=='boolean')fail(400,'Некорректный статус');
+        const event=await query("SELECT id FROM feedback WHERE id=? AND file_id=? AND kind='comment'",eventId,id);
+        if(!event)fail(404,'Комментарий не найден');
+        await run('UPDATE feedback SET resolved=? WHERE id=? AND file_id=?',Number(b.resolved),eventId,id);
+        return json(res,await fileFeedback(id));
+      }
+      fail(405,'Метод не поддерживается');
     }
     if(m==='GET'&&p==='/api/shared')return json(res,await project(await shared(req)));
     a=/^\/api\/(owner|shared)\/files\/([a-f0-9-]{36})\/(preview\/(\d+)|original)$/.exec(p);

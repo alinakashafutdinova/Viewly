@@ -14,7 +14,8 @@ export async function openDatabase(data){
       for(const ddl of `CREATE TABLE IF NOT EXISTS users(id CHAR(36) PRIMARY KEY, email VARCHAR(254) UNIQUE NOT NULL, password VARCHAR(200) NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(hash CHAR(64) PRIMARY KEY, user_id CHAR(36) NOT NULL, expires BIGINT NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE, INDEX sessions_expires(expires));
 CREATE TABLE IF NOT EXISTS projects(id CHAR(36) PRIMARY KEY, owner CHAR(36) NOT NULL, title VARCHAR(160) NOT NULL, client VARCHAR(160) NOT NULL, share_hash CHAR(64) UNIQUE, expires BIGINT NOT NULL DEFAULT 0, released TINYINT NOT NULL DEFAULT 0, created BIGINT NOT NULL, FOREIGN KEY (owner) REFERENCES users(id), INDEX projects_owner(owner,created));
-CREATE TABLE IF NOT EXISTS files(id CHAR(36) PRIMARY KEY, project CHAR(36) NOT NULL, name VARCHAR(200) NOT NULL, pages INT NOT NULL, bytes BIGINT NOT NULL, stored_bytes BIGINT NOT NULL, FOREIGN KEY (project) REFERENCES projects(id) ON DELETE CASCADE, INDEX files_project(project));`.split(';').filter(x=>x.trim()))await pool.query(ddl);
+CREATE TABLE IF NOT EXISTS files(id CHAR(36) PRIMARY KEY, project CHAR(36) NOT NULL, name VARCHAR(200) NOT NULL, pages INT NOT NULL, bytes BIGINT NOT NULL, stored_bytes BIGINT NOT NULL, FOREIGN KEY (project) REFERENCES projects(id) ON DELETE CASCADE, INDEX files_project(project));
+CREATE TABLE IF NOT EXISTS feedback(id CHAR(36) PRIMARY KEY, file_id CHAR(36) NOT NULL, page INT NOT NULL, actor VARCHAR(10) NOT NULL, kind VARCHAR(12) NOT NULL, message VARCHAR(2000) NOT NULL, resolved TINYINT NOT NULL DEFAULT 0, created BIGINT NOT NULL, FOREIGN KEY (file_id) REFERENCES files(id) ON DELETE CASCADE, INDEX feedback_file(file_id,created,id));`.split(';').filter(x=>x.trim()))await pool.query(ddl);
     }catch(e){await pool.end();throw e;}
     const all=async(s,...a)=>(await pool.execute(s,a))[0];
     return {all,query:async(s,...a)=>(await all(s,...a))[0],run:all,close:()=>pool.end()};
@@ -27,7 +28,9 @@ CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, user_id TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id), title TEXT NOT NULL, client TEXT NOT NULL, share_hash TEXT UNIQUE, expires INTEGER NOT NULL DEFAULT 0, released INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, name TEXT NOT NULL, pages INTEGER NOT NULL, bytes INTEGER NOT NULL, stored_bytes INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS projects_owner ON projects(owner);
-CREATE INDEX IF NOT EXISTS files_project ON files(project);`);
+CREATE INDEX IF NOT EXISTS files_project ON files(project);
+CREATE TABLE IF NOT EXISTS feedback(id TEXT PRIMARY KEY, file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE, page INTEGER NOT NULL, actor TEXT NOT NULL, kind TEXT NOT NULL, message TEXT NOT NULL, resolved INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS feedback_file ON feedback(file_id,created,id);`);
   if(!db.prepare('PRAGMA table_info(files)').all().some(c=>c.name==='stored_bytes'))db.exec('ALTER TABLE files ADD COLUMN stored_bytes INTEGER NOT NULL DEFAULT 0');
   for(const f of db.prepare('SELECT id,bytes FROM files WHERE stored_bytes=0').all()){
     let size=0;try{for(const entry of await readdir(path.join(data,f.id)))size+=(await stat(path.join(data,f.id,entry))).size;}catch{size=f.bytes;}
