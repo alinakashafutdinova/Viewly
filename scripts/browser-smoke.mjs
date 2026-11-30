@@ -18,7 +18,7 @@ try{
   await mkdir('test-artifacts',{recursive:true});
   browser=await chromium.launch({headless:true});
   const owner=await browser.newContext({viewport:{width:1440,height:900}});
-  const page=await owner.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const page=await owner.newPage(),errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('Browser error:',e.stack||e.message);});
   await page.goto(origin);await page.locator('#welcome').waitFor({state:'visible'});
   await page.locator('#theme').click();const theme=await page.locator('html').getAttribute('data-theme');await page.reload();assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
   await page.locator('#landingPlans .landing-price').nth(2).waitFor();
