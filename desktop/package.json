@@ -14,7 +14,8 @@
     "prepare": "node icon.mjs && node configure.mjs",
     "start": "electron .",
     "test": "node --test policy.test.mjs",
-    "dist": "node icon.mjs && node configure.mjs && electron-builder --publish never"
+    "dist": "node icon.mjs && node configure.mjs && electron-builder --publish never",
+    "test:smoke": "node smoke.mjs"
   },
   "devDependencies": {
     "electron": "45.5.0",
@@ -63,6 +64,12 @@
       "category": "Office",
       "icon": "build/icon.png",
       "maintainer": "Viewly <dev@viewly.invalid>"
-    }
+    },
+    "extraResources": [
+      {
+        "from": "build/icon.png",
+        "to": "icon.png"
+      }
+    ]
   }
 }

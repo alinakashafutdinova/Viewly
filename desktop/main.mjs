@@ -6,7 +6,7 @@ import {serverOrigin,trustedUrl,externalUrl} from './policy.mjs';
 const dir=path.dirname(fileURLToPath(import.meta.url));
 const config=JSON.parse(readFileSync(path.join(dir,'server.json'),'utf8'));
 const origin=serverOrigin(app.isPackaged?config.origin:process.env.VIEWLY_DESKTOP_ORIGIN||config.origin);
-const prefs={nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false,allowRunningInsecureContent:false,partition:'persist:viewly'};
+const prefs={nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false,allowRunningInsecureContent:false,devTools:!app.isPackaged,partition:'persist:viewly'};
 let mainWindow,clientSession,timer,notifications=false,baseline=null,checking=false;
 const windows=new Set();
 const russian=()=>app.getLocale().startsWith('ru');
@@ -21,9 +21,9 @@ function safeBrowser(url){
 }
 function secureContents(contents){
  contents.on('will-attach-webview',event=>event.preventDefault());
- contents.on('will-navigate',(event,url)=>{if(!trustedUrl(url,origin)){event.preventDefault();safeBrowser(url);}});
- contents.on('will-redirect',(event,url)=>{if(!trustedUrl(url,origin))event.preventDefault();});
- contents.on('will-frame-navigate',(event,details)=>{if(!trustedUrl(details.url,origin))event.preventDefault();});
+ contents.on('will-navigate',event=>{if(!trustedUrl(event.url,origin)){event.preventDefault();safeBrowser(event.url);}});
+ contents.on('will-redirect',event=>{if(!trustedUrl(event.url,origin))event.preventDefault();});
+ contents.on('will-frame-navigate',event=>{if(!trustedUrl(event.url,origin)){event.preventDefault();if(event.isMainFrame)safeBrowser(event.url);}});
  contents.setWindowOpenHandler(({url})=>{
    if(trustedUrl(url,origin))return {action:'allow',overrideBrowserWindowOptions:{width:1100,height:800,webPreferences:prefs}};
    safeBrowser(url);return {action:'deny'};
@@ -31,7 +31,7 @@ function secureContents(contents){
 }
 app.on('web-contents-created',(_e,c)=>secureContents(c));
 function createWindow(){
- const w=new BrowserWindow({width:1360,height:880,minWidth:380,minHeight:540,backgroundColor:'#F6F5F8',title:'Viewly',show:false,webPreferences:prefs,icon:path.join(dir,'build','icon.png')});
+ const w=new BrowserWindow({width:1360,height:880,minWidth:380,minHeight:540,backgroundColor:'#F6F5F8',title:'Viewly',show:false,webPreferences:prefs,icon:app.isPackaged?path.join(process.resourcesPath,'icon.png'):path.join(dir,'build','icon.png')});
  windows.add(w);w.on('closed',()=>{windows.delete(w);if(mainWindow===w)mainWindow=null;});
  w.once('ready-to-show',()=>w.show());w.webContents.on('did-fail-load',(_e,code,_description,_url,isMainFrame)=>{
    if(!isMainFrame||code===-3||w.isDestroyed())return;w.show();
@@ -44,7 +44,7 @@ async function checkNotifications(){
  checking=true;
  try{
   // Use the existing browser session, never export credentials or accept a remote IPC command.
-  const [a,b]=await Promise.all(['/api/notifications','/api/market/notices'].map(p=>clientSession.fetch(origin+p,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000)})));
+  const [a,b]=await Promise.all(['/api/notifications','/api/market/notices'].map(p=>clientSession.fetch(origin+p,{redirect:'error',cache:'no-store',credentials:'include',signal:AbortSignal.timeout(8000)})));
   if(!a.ok||!b.ok){baseline=null;return;}
   const smart=await a.json(),market=await b.json();
   if(!Array.isArray(smart.items)||!Array.isArray(market))return;
@@ -52,7 +52,7 @@ async function checkNotifications(){
   const fresh=baseline&&[...ids].some(id=>!baseline.has(id));baseline=ids;
   if(fresh&&notifications&&!BrowserWindow.getFocusedWindow()&&Notification.isSupported()){
    const n=new Notification({title:'Viewly',body:tr('У вас новые события. Откройте Viewly, чтобы посмотреть.','You have new activity. Open Viewly to see details.')});
-   n.on('click',()=>{if(mainWindow&&!mainWindow.isDestroyed()){mainWindow.restore();mainWindow.show();mainWindow.focus();}});n.show();
+   n.on('click',()=>{if(mainWindow&&!mainWindow.isDestroyed()){if(mainWindow.isMinimized())mainWindow.restore();mainWindow.show();mainWindow.focus();}});n.show();
   }
  }catch{baseline=null;}finally{checking=false;}
 }

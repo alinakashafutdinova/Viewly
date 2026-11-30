@@ -523,6 +523,7 @@ async function loadAdminReports(){try{const rows=await api('/api/admin/reports?s
 $('#adminReportsButton').onclick=()=>{$('#adminReportsDialog').showModal();loadAdminReports();};$('#adminReportStatus').onchange=loadAdminReports;
 $('#adminReportDecisionForm').onsubmit=async e=>{e.preventDefault();const f=e.target.elements,b=e.submitter;b.disabled=true;try{await api('/api/admin/reports/'+adminReportId,'POST',{status:f.status.value,decision:f.decision.value,password:f.password.value});$('#adminReportDecisionDialog').close();await loadAdminReports();notice(t('Решение сохранено'));}catch(e){$('#adminReportDecisionError').textContent=e.message;}finally{f.password.value='';b.disabled=false;}};
 
+$('#desktopApps').onclick=()=>$('#desktopAppsDialog').showModal();
 let installPrompt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('#installApp').hidden=false;});
 $('#installApp').onclick=async()=>{if(!installPrompt)return;const event=installPrompt;installPrompt=null;$('#installApp').hidden=true;try{await event.prompt();await event.userChoice;}catch(e){notice(e.message);}};
