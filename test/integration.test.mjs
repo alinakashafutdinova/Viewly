@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, stat } from 'node:fs/promises';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import net from 'node:net';
@@ -9,6 +9,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 test('registration, project isolation, marked PDF/PNG, release, revoke', {timeout:90000}, async()=>{
+  if(process.env.DATABASE_URL && !new URL(process.env.DATABASE_URL).pathname.endsWith('_test'))throw Error('Use a dedicated database ending in _test');
   const dir=await mkdtemp(path.join(os.tmpdir(),'viewly-'));
   const sock=net.createServer();sock.listen(0,'127.0.0.1');await once(sock,'listening');
   const port=sock.address().port;await new Promise(r=>sock.close(r));
@@ -51,6 +52,11 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     await status('/data/viewly.sqlite',404);
     await status(base+'/release',200,'POST',{released:true},owner);
     assert.deepEqual(Buffer.from(await(await status(original,200,'GET',undefined,sh)).arrayBuffer()),image.bytes);
+    const added=await upload('sample.png',201);
+    await status(original,403,'GET',undefined,sh);
+    await status('/api/shared/files/'+added.meta.id+'/original',403,'GET',undefined,sh);
+    await status('/api/owner/files/'+added.meta.id,200,'DELETE',undefined,owner);
+    await assert.rejects(stat(path.join(dir,added.meta.id)),{code:'ENOENT'});
     const newShare=await(await status(base+'/share',200,'POST',{hours:1},owner)).json();
     await status(original,404,'GET',undefined,sh);
     await status(original,403,'GET',undefined,{'X-Viewly-Share':newShare.token});
@@ -67,9 +73,11 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     await status('/api/owner/files/'+image.meta.id,404,'DELETE',undefined,other);
     await status('/api/owner/files/'+image.meta.id,200,'DELETE',undefined,owner);
     await status('/api/owner/files/'+image.meta.id+'/original',404,'GET',undefined,owner);
+    await assert.rejects(stat(path.join(dir,image.meta.id)),{code:'ENOENT'});
     assert.ok((await(await status('/api/me',200,'GET',undefined,owner)).json()).usedBytes<before.usedBytes);
     await status(base,404,'DELETE',undefined,other);
     await status(base,200,'DELETE',undefined,owner);
+    await assert.rejects(stat(path.join(dir,pdf.meta.id)),{code:'ENOENT'});
     assert.equal((await(await status('/api/me',200,'GET',undefined,owner)).json()).usedBytes,0);
     assert.deepEqual(await(await status('/api/projects',200,'GET',undefined,owner)).json(),[]);
     await status('/api/logout',200,'POST',undefined,owner);
