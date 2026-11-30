@@ -1,3 +1,5 @@
+import {languages,isLanguage,normalizeLanguage,dictionaries} from './languages.mjs';
+export {languages,isLanguage,normalizeLanguage};
 // Explicit dictionary for interface copy only. Never apply to user-supplied content.
 export const messages={
   "К содержанию": "Skip to content",
@@ -390,12 +392,15 @@ Object.assign(messages,{
   "Письмо отправлено. Проверьте почту и папку «Спам».": "Email sent. Check your inbox and spam folder.",
   "Новые пароли не совпадают": "New passwords do not match"
 });
-export const translate=(value,lang='ru')=>lang==='en'&&typeof value==='string'?(Object.hasOwn(messages,value)?messages[value]:value):value;
+export const translate=(value,lang='ru')=>{
+  if(lang==='ru'||typeof value!=='string')return value;
+  const dict=Object.hasOwn(dictionaries,lang)?dictionaries[lang]:null;return dict&&Object.hasOwn(dict,value)?dict[value]:Object.hasOwn(messages,value)?messages[value]:value;
+};
 export function localizeHtml(html,lang){
-  if(lang!=='en')return html;
-  // Only used on the trusted, static application shell, not rendered user portfolios.
-  return html.replace('<html lang="ru">','<html lang="en">').replace(/(<[^>]+>)|([^<]+)/g,(all,tag,copy)=>{
-    if(tag)return tag.replace(/\b(aria-label|placeholder|title|alt|content)="([^"]*)"/g,(m,k,v)=>Object.hasOwn(messages,v)?k+'="'+translate(v,lang).replaceAll('&','&amp;').replaceAll('"','&quot;')+'"':m);
-    const trimmed=copy.trim();return trimmed?copy.replace(trimmed,translate(trimmed,lang)):copy;
+  lang=normalizeLanguage(lang);
+  if(lang==='ru')return html;
+  return html.replace('<html lang="ru">','<html lang="'+lang+'"'+(languages[lang].dir?' dir="rtl"':'')+'>').replace(/(<[^>]+>)|([^<]+)/g,(all,tag,copy)=>{
+    if(tag)return tag.replace(/\b(aria-label|placeholder|title|alt|content)="([^"]*)"/g,(m,k,v)=>{const translated=translate(v,lang);return translated!==v?k+'="'+translated.replaceAll('&','&amp;').replaceAll('"','&quot;')+'"':m;});
+    const trimmed=copy.trim();return trimmed?copy.replace(trimmed,()=>translate(trimmed,lang)):copy;
   });
 }

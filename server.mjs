@@ -4,7 +4,7 @@ import { plans,effectivePlan } from './plans.mjs';
 import {createMailer,validMailbox} from './mail.mjs';
 import {marketHandler} from './market.mjs';
 import {normalizeSettings,readSettings,filterKey,eventStatement} from './notifications.mjs';
-import {localizeHtml,translate} from './i18n.mjs';
+import {localizeHtml,translate,normalizeLanguage} from './i18n.mjs';
 import { normalizePortfolio, normalizeLead, publicPage, imageIds } from './portfolio.mjs';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash, createHmac } from 'node:crypto';
 import { mkdir, writeFile, readdir, rm, stat, readFile } from 'node:fs/promises';
@@ -263,8 +263,8 @@ const app=http.createServer(async(req,res)=>{
   let unlock,lang='ru';
   try{
     const url=new URL(req.url,'http://localhost'),p=url.pathname,m=req.method;
-    const selectedLang=req.headers['x-viewly-language']||url.searchParams.get('lang')||(/(?:^|;\s*)viewly_lang=en(?:;|$)/.test(req.headers.cookie||'')?'en':'ru');
-    lang=selectedLang==='en'?'en':'ru';
+    const selectedLang=req.headers['x-viewly-language']||url.searchParams.get('lang')||(/(?:^|;\s*)viewly_lang=([a-z]{2})(?:;|$)/.exec(req.headers.cookie||'')?.[1]||'ru');
+    lang=normalizeLanguage(selectedLang);
     const ip=req.socket.remoteAddress||'unknown';
     limit('all:'+ip,process.env.NODE_ENV==='test'?3000:300);
     if(!['GET','HEAD'].includes(m)){
@@ -276,6 +276,7 @@ const app=http.createServer(async(req,res)=>{
       const html=localizeHtml(await readFile(path.join(root,'public','index.html'),'utf8'),lang);
       res.setHeader('Content-Language',lang);res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html);
     }
+    if(m==='GET'&&p==='/languages.mjs')return await send(res,path.join(root,'languages.mjs'),'text/javascript; charset=utf-8');
     if(m==='GET'&&p==='/i18n.mjs')return await send(res,path.join(root,'i18n.mjs'),'text/javascript; charset=utf-8');
     if(m==='GET'&&p==='/app.js')return await send(res,path.join(root,'public','app.js'),'text/javascript; charset=utf-8');
     if(m==='GET'&&p==='/manifest.webmanifest')return await send(res,path.join(root,'public','manifest.webmanifest'),'application/manifest+json; charset=utf-8');
