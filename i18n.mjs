@@ -707,6 +707,18 @@ Object.assign(messages,{
   "Приглашение или отклик уже существует": "Invitation or offer already exists",
   "Сначала опубликуйте собственный заказ": "Publish your own order first"
 });
+Object.assign(messages,{
+  "Публикуйте только законные заказы и материалы, на которые у вас есть права.": "Publish only lawful orders and materials you have the right to use.",
+  "Не размещайте спам, мошеннические предложения, угрозы, дискриминацию и персональные данные третьих лиц без разрешения.": "Do not post spam, fraudulent offers, threats, discrimination or third-party personal data without permission.",
+  "Согласуйте объём работ, сроки, бюджет и условия передачи исходников до начала выполнения.": "Agree on scope, deadlines, budget and original-file delivery terms before starting work.",
+  "Отзывы должны описывать реальный завершённый заказ. Запрещены накрутка, шантаж и оскорбления.": "Reviews must describe a genuine completed order. Manipulation, blackmail and abuse are prohibited.",
+  "При нарушениях администрация может ограничить доступ после рассмотрения обращения. Обжалование — через контакты оператора.": "The administration may restrict access after reviewing a report. Appeals can be submitted through the operator's contact channels.",
+  "Viewly пока не проводит платежи и не гарантирует оплату. Бюджет является предложением, а не защищённым депозитом.": "Viewly does not process or guarantee payments yet. The budget is an offer, not an escrow deposit.",
+  "Логотип": "Logo",
+  "Брендинг": "Branding",
+  "Сайт": "Website",
+  "В работе": "In progress"
+});
 export const translate=(value,lang='ru')=>{
   if(lang==='ru'||typeof value!=='string')return value;
   const dict=Object.hasOwn(dictionaries,lang)?dictionaries[lang]:null;return dict&&Object.hasOwn(dict,value)?dict[value]:Object.hasOwn(messages,value)?messages[value]:value;

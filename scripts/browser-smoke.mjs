@@ -27,6 +27,10 @@ try{
   await page.screenshot({path:'test-artifacts/landing-en.png',fullPage:true,animations:'disabled'});
   await page.locator('#heroStart').click();assert.equal(await page.locator('#authTitle').textContent(),'Create your account');
   await page.locator('#backHome').click();await page.reload();await page.locator('#welcome').waitFor();assert.equal(await page.locator('html').getAttribute('lang'),'en');
+  await page.locator('#languageSwitch').click();assert.equal(await page.locator('#languageChoices button').count(),12);await page.locator('#languageChoices [data-lang=de]').click();await page.locator('html[lang=de]').waitFor();await page.locator('#welcome').waitFor();assert.match(await page.locator('#heroStart').textContent(),/Kostenlos starten/);
+  await page.goto(origin);await page.locator('#welcome').waitFor();assert.equal(await page.locator('html').getAttribute('lang'),'de');
+  await page.locator('#languageSwitch').click();await page.locator('#languageChoices [data-lang=ar]').click();await page.locator('html[lang=ar][dir=rtl]').waitFor();await page.locator('#welcome').waitFor();
+  await page.locator('#landingPlans .landing-price').nth(2).waitFor();await page.screenshot({path:'test-artifacts/landing-ar.png',fullPage:true,animations:'disabled'});
   await page.locator('#languageSwitch').click();await page.locator('#languageChoices [data-lang=ru]').click();await page.locator('html[lang=ru]').waitFor();await page.locator('#welcome').waitFor();
   await page.locator('#theme').click();const theme=await page.locator('html').getAttribute('data-theme');await page.reload();assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
   await page.locator('#landingPlans .landing-price').nth(2).waitFor();

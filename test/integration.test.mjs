@@ -26,6 +26,13 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     const remembered=await status('/',200,'GET',undefined,{Cookie:'foo=1; viewly_lang=en'});assert.equal(remembered.headers.get('content-language'),'en');
     const russian=await status('/?lang=ru',200,'GET',undefined,{Cookie:'viewly_lang=en'});assert.equal(russian.headers.get('content-language'),'ru');
     await status('/i18n.mjs',200);
+    await status('/languages.mjs',200);
+    for(const code of ['de','fr','es','it','pt','zh','ja','ko','tr','ar']){
+      const response=await status('/?lang='+code,200);assert.equal(response.headers.get('content-language'),code);const html=await response.text();assert.ok(html.includes('lang="'+code+'"'));if(code==='ar')assert.ok(html.includes('dir="rtl"'));
+    }
+    const savedLang=await status('/',200,'GET',undefined,{Cookie:'viewly_lang=ja'});assert.equal(savedLang.headers.get('content-language'),'ja');
+    const invalidLang=await status('/?lang=invalid',200);assert.equal(invalidLang.headers.get('content-language'),'ru');
+
     const error=await(await status('/api/projects',401,'GET',undefined,{'X-Viewly-Language':'en'})).json();assert.equal(error.error,'Sign in to your account');
     const register=async(email)=>{const r=await status('/api/register',200,'POST',{email,password:'Strong-pass-123'});return {Cookie:r.headers.get('set-cookie').split(';')[0]};};
     const email=randomUUID()+'@example.test';

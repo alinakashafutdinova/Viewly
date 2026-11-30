@@ -1,3 +1,4 @@
+import {normalizeLanguage} from '../languages.mjs';
 // Run exactly one worker. No token, chat content or private order details are logged.
 import {openDatabase} from '../db.mjs';
 import {readSettings,allowTelegram} from '../notifications.mjs';
@@ -50,7 +51,7 @@ async function deliver(){
   if(!allowTelegram(prefs,n.kind)||['match','digest'].includes(n.kind)&&Number(n.created)<Number(row?.since_at||0)){await mark();continue;}
   if(['match','deadline'].includes(n.kind)){const order=await db.query('SELECT o.status,o.owner,o.worker FROM market_orders o WHERE o.id=? AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=o.owner OR b.owner=o.worker)',n.ref);
     if(!order||n.kind==='match'&&order.status!=='open'||n.kind==='deadline'&&(order.status!=='active'||![order.owner,order.worker].includes(n.owner))){await mark();continue;}}
-  try{const label=(labels[n.kind]||['Новое событие','New activity'])[link.lang==='en'?1:0];await send(link.chat_id,'Viewly · '+label+(n.kind==='digest'?': '+Number(n.quantity):'')+'\n'+origin.origin+'/?lang='+(link.lang==='en'?'en':'ru'));await mark();}
+  try{const label=(labels[n.kind]||['Новое событие','New activity'])[link.lang==='ru'?0:1];await send(link.chat_id,'Viewly · '+label+(n.kind==='digest'?': '+Number(n.quantity):'')+'\n'+origin.origin+'/?lang='+normalizeLanguage(link.lang));await mark();}
   catch(e){if(e.code===403){await db.run('DELETE FROM telegram_links WHERE owner=? AND chat_id=? AND created=?',n.owner,n.chat_id,n.linked_at);continue;}if(e.retry)await delay(e.retry*1000);break;}
   await delay(100);
  }
