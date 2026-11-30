@@ -259,7 +259,8 @@ const app=http.createServer(async(req,res)=>{
   let unlock,lang='ru';
   try{
     const url=new URL(req.url,'http://localhost'),p=url.pathname,m=req.method;
-    lang=req.headers['x-viewly-language']==='en'||url.searchParams.get('lang')==='en'||url.searchParams.get('lang')!=='ru'&&/(?:^|;\\s*)viewly_lang=en(?:;|$)/.test(req.headers.cookie||'')?'en':'ru';
+    const selectedLang=req.headers['x-viewly-language']||url.searchParams.get('lang')||(/(?:^|;\s*)viewly_lang=en(?:;|$)/.test(req.headers.cookie||'')?'en':'ru');
+    lang=selectedLang==='en'?'en':'ru';
     const ip=req.socket.remoteAddress||'unknown';
     limit('all:'+ip,300);
     if(!['GET','HEAD'].includes(m)){
