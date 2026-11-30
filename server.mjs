@@ -254,6 +254,7 @@ const app=http.createServer(async(req,res)=>{
     }
     if(m==='GET'&&p==='/')return await send(res,path.join(root,'public','index.html'),'text/html; charset=utf-8');
     if(m==='GET'&&p==='/app.js')return await send(res,path.join(root,'public','app.js'),'text/javascript; charset=utf-8');
+    if(m==='GET'&&p==='/favicon.svg')return await send(res,path.join(root,'public','favicon.svg'),'image/svg+xml');
     if(m==='GET'&&p==='/style.css')return await send(res,path.join(root,'public','style.css'),'text/css; charset=utf-8');
     if(m==='GET'&&p==='/portfolio.css')return await send(res,path.join(root,'public','portfolio.css'),'text/css; charset=utf-8');
     if(m==='GET'&&p==='/portfolio.js')return await send(res,path.join(root,'public','portfolio.js'),'text/javascript; charset=utf-8');
@@ -422,6 +423,19 @@ const app=http.createServer(async(req,res)=>{
       const t=cookie(req);if(t)await run('DELETE FROM sessions WHERE hash=?',hash(t));
       res.setHeader('Set-Cookie','viewly=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+(secure?'; Secure':''));
       return json(res,{ok:true});
+    }
+    if(p==='/api/account/sessions'&&['GET','DELETE'].includes(m)){
+      const u=await user(req);
+      if(m==='DELETE'){unlock=lock(u.id);await run('DELETE FROM sessions WHERE user_id=? AND hash<>?',u.id,hash(cookie(req)));return json(res,{ok:true});}
+      return json(res,{count:Number((await query('SELECT COUNT(*) n FROM sessions WHERE user_id=? AND expires>?',u.id,now())).n)});
+    }
+    if(p==='/api/account/password'&&m==='POST'){
+      const u=await user(req);unlock=lock(u.id);limit('password-change:'+u.id,5,300000);
+      const b=await input(req),row=await query('SELECT password FROM users WHERE id=?',u.id);
+      if(typeof b.current!=='string'||b.current.length>128||!matches(b.current,row.password))fail(403,'Неверный текущий пароль');
+      if(typeof b.next!=='string'||b.next.length<12||b.next.length>128||b.next===b.current)fail(400,'Новый пароль: 12–128 символов, отличается от текущего');
+      await transaction([['UPDATE users SET password=? WHERE id=?',password(b.next),u.id],['DELETE FROM sessions WHERE user_id=?',u.id]]);
+      res.setHeader('Set-Cookie','viewly=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+(secure?'; Secure':''));return json(res,{ok:true});
     }
     if(m==='GET'&&p==='/api/me'){const u=await user(req);const plan=await entitlement(u.id);return json(res,{...u,usedBytes:await usage(u.id),quotaBytes:plan.storageBytes,plan,isAdmin:await isAdmin(u.id)});}
     if(p.startsWith('/api/admin/')){
