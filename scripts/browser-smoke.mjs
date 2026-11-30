@@ -179,5 +179,24 @@ try{
   await page.locator('#adminAudit').getByText('Изменение тарифа',{exact:true}).waitFor();
   const targetMe=await(await targetContext.request.get(origin+'/api/me')).json();assert.equal(targetMe.plan.id,'pro');
   await targetContext.close();
+  await page.locator('#supportButton').click();
+  await page.locator('#supportCreate input[name=subject]').fill('Browser support');
+  await page.locator('#supportCreate textarea').fill('Question about project');
+  await page.locator('#supportCreate button[type=submit]').click();
+  await page.locator('#supportMessages').getByText('Question about project',{exact:true}).waitFor();
+  await page.locator('#supportDialog [data-close=supportDialog]').click();
+  await page.locator('#adminSupportButton').click();
+  await page.locator('#supportList .activity-item').filter({hasText:'Browser support'}).getByRole('button',{name:'Открыть',exact:true}).click();
+  await page.locator('#supportReply textarea').fill('Support answer');
+  await page.locator('#supportReply button[type=submit]').click();
+  await page.locator('#supportMessages').getByText('Support answer',{exact:true}).waitFor();
+  await page.locator('#supportDialog [data-close=supportDialog]').click();
+  await page.locator('#newPromo').click();
+  await page.locator('#promoForm input[name=label]').fill('Browser beta');
+  await page.locator('#promoForm input[name=password]').fill('Browser-password-123');
+  await page.locator('#promoForm button[type=submit]').click();
+  await page.locator('#promoResult').waitFor();
+  assert.match(await page.locator('#promoSecret').inputValue(),/^[A-F0-9]{32}$/);
+  await page.locator('#promoResult [data-close=promoDialog]').click();
   assert.deepEqual(errors,[]);console.log('Browser smoke passed: landing, theme, auth, project, search, PDF upload, viewer, link, mobile, release, revoke');
 }finally{await browser?.close();if(child.exitCode===null&&child.signalCode===null){const exited=once(child,'exit');child.kill();await exited;}await rm(dir,{recursive:true,force:true});}
