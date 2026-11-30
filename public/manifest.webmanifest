@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "Viewly — Creative workspace",
+  "short_name": "Viewly",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f5f8",
+  "theme_color": "#282139",
+  "icons": [
+    {
+      "src": "/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

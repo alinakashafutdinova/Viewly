@@ -117,7 +117,7 @@ async function admin(req){
   const u=await user(req);if(!await isAdmin(u.id))fail(403,'Недостаточно прав');return u;
 }
 async function reauthAdmin(u,pass){
-  limit('admin-auth:'+u.id,8,300000);
+  limit('admin-auth:'+u.id,process.env.NODE_ENV==='test'?30:8,300000);
   const row=await query('SELECT password FROM users WHERE id=?',u.id);
   if(typeof pass!=='string'||pass.length>128||!row||!matches(pass,row.password))fail(403,'Подтвердите пароль администратора');
   if(!await isAdmin(u.id))fail(403,'Недостаточно прав');
@@ -276,6 +276,9 @@ const app=http.createServer(async(req,res)=>{
     }
     if(m==='GET'&&p==='/i18n.mjs')return await send(res,path.join(root,'i18n.mjs'),'text/javascript; charset=utf-8');
     if(m==='GET'&&p==='/app.js')return await send(res,path.join(root,'public','app.js'),'text/javascript; charset=utf-8');
+    if(m==='GET'&&p==='/manifest.webmanifest')return await send(res,path.join(root,'public','manifest.webmanifest'),'application/manifest+json; charset=utf-8');
+    if(m==='GET'&&p==='/sw.js')return await send(res,path.join(root,'public','sw.js'),'text/javascript; charset=utf-8');
+    if(m==='GET'&&p==='/app-icon.svg')return await send(res,path.join(root,'public','app-icon.svg'),'image/svg+xml');
     if(m==='GET'&&p==='/favicon.svg')return await send(res,path.join(root,'public','favicon.svg'),'image/svg+xml');
     if(m==='GET'&&p==='/style.css')return await send(res,path.join(root,'public','style.css'),'text/css; charset=utf-8');
     if(m==='GET'&&p==='/portfolio.css')return await send(res,path.join(root,'public','portfolio.css'),'text/css; charset=utf-8');
@@ -436,7 +439,7 @@ const app=http.createServer(async(req,res)=>{
     if(m==='GET'&&p==='/api/health'){await query('SELECT 1 AS ok');return json(res,{ok:true});}
     if(m==='GET'&&p==='/api/capabilities')return json(res,{office:officeMode});
     if(m==='POST'&&(p==='/api/register'||p==='/api/login')){
-      limit('auth:'+ip,12,300000);
+      limit('auth:'+ip,process.env.NODE_ENV==='test'?30:12,300000);
       const b=await input(req),email=text(b.email,254).toLowerCase(),pass=b.password;
       if(typeof pass!=='string'||pass.length>128)fail(400,'Некорректный пароль');
       if(!validMailbox(email)||pass.length<12)fail(400,'Введите email и пароль от 12 символов');

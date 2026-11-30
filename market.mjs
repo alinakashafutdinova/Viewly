@@ -30,6 +30,14 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
    const release=lock(u.id);try{const b=await input(req),name=text(b.name,100),bio=optional(b.bio,1500);if(!Object.hasOwn(categories,b.specialty)||b.accept!==true||b.version!==RULES_VERSION)fail(400,'Выберите специализацию и примите актуальные правила');
    await transaction([['DELETE FROM market_profiles WHERE owner=?',u.id],['INSERT INTO market_profiles(owner,name,specialty,bio,rules_version,accepted) VALUES(?,?,?,?,?,?)',u.id,name,b.specialty,bio,RULES_VERSION,now()]]);json(res,{ok:true});return true;}finally{release();}
   }
+  if(p==='/api/market/profiles'&&m==='GET'){
+   const category=url.searchParams.get('specialty')||'',q=(url.searchParams.get('q')||'').trim();
+   if(q.length>100||category&&!Object.hasOwn(categories,category))fail(400,'Некорректный фильтр');
+   const args=[],filters=["p.rules_version=?","NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=p.owner)"];args.push(RULES_VERSION);
+   if(category){filters.push('p.specialty=?');args.push(category);}if(q){filters.push('(p.name LIKE ? OR p.bio LIKE ?)');args.push('%'+q+'%','%'+q+'%');}
+   const rows=await all("SELECT p.owner AS id,p.name,p.specialty,p.bio,s.slug,(SELECT COUNT(*) FROM market_reviews r WHERE r.target=p.owner) AS reviewCount,(SELECT AVG(rating) FROM market_reviews r WHERE r.target=p.owner) AS rating FROM market_profiles p LEFT JOIN portfolios s ON s.owner=p.owner AND s.published IS NOT NULL WHERE "+filters.join(' AND ')+" ORDER BY p.name,p.owner LIMIT 100",...args);
+   json(res,rows.map(r=>({...r,reviewCount:Number(r.reviewCount),rating:r.rating===null?null:Number(r.rating),portfolio:r.slug?'/p/'+r.slug:null})));return true;
+  }
   const pr=/^\/api\/market\/profiles\/([a-f0-9-]{36})$/.exec(p);
   if(pr&&m==='GET'){json(res,await publicProfile(pr[1]));return true;}
   if(p==='/api/market/orders'&&m==='GET'){
