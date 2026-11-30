@@ -118,14 +118,16 @@ const app=http.createServer(async(req,res)=>{
     if(m==='GET'&&p==='/api/health')return json(res,{ok:true});
     if(m==='POST'&&(p==='/api/register'||p==='/api/login')){
       limit('auth:'+ip,12,300000);
-      const b=await input(req),email=text(b.email,254).toLowerCase(),pass=text(b.password,128);
+      const b=await input(req),email=text(b.email,254).toLowerCase(),pass=b.password;
+      if(typeof pass!=='string'||pass.length>128)fail(400,'Некорректный пароль');
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||pass.length<12)fail(400,'Введите email и пароль от 12 символов');
       if(p.endsWith('register')){
         if(query('SELECT id FROM users WHERE email=?',email))fail(409,'Аккаунт уже существует');
         const id=randomUUID();run('INSERT INTO users VALUES(?,?,?)',id,email,password(pass));session(res,id);
       }else{
         const u=query('SELECT * FROM users WHERE email=?',email);
-        if(!u||!matches(pass,u.password))fail(401,'Неверный email или пароль');session(res,u.id);
+        const valid=matches(pass,u?.password||('0'.repeat(32)+':'+'0'.repeat(128)));
+        if(!u||!valid)fail(401,'Неверный email или пароль');session(res,u.id);
       }
       return json(res,{email});
     }
@@ -152,7 +154,7 @@ const app=http.createServer(async(req,res)=>{
         const b=await input(req),hours=b.hours;
         if(!Number.isInteger(hours)||hours<1||hours>168)fail(400,'Срок ссылки: от 1 до 168 часов');
         const t=token(),expires=now()+hours*3600000;
-        run('UPDATE projects SET share_hash=?,expires=? WHERE id=?',hash(t),expires,proj.id);
+        run('UPDATE projects SET share_hash=?,expires=?,released=0 WHERE id=?',hash(t),expires,proj.id);
         return json(res,{token:t,expires});
       }
       if(action==='revoke'){run('UPDATE projects SET share_hash=NULL,expires=0,released=0 WHERE id=?',proj.id);return json(res,{ok:true});}
@@ -162,7 +164,7 @@ const app=http.createServer(async(req,res)=>{
       }
       if(rendering>=2)fail(503,'Обработка занята. Повторите позже.');
       if(query('SELECT count(*) n FROM files WHERE project=?',proj.id).n>=20)fail(409,'Максимум 20 файлов');
-      const name=text(decodeURIComponent(String(req.headers['x-file-name']||'')),200);
+      let name;try{name=text(decodeURIComponent(String(req.headers['x-file-name']||'')),200);}catch(e){if(e.status)throw e;fail(400,'Некорректное имя файла');}
       if(/[\x00-\x1f\/\\]/.test(name))fail(400,'Недопустимое имя файла');
       const id=randomUUID(),dir=folder(id);
       rendering++;

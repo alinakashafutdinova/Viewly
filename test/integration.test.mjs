@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { spawn, execFileSync } from 'node:child_process';
+import { once } from 'node:events';
+import net from 'node:net';
+import path from 'node:path';
+import os from 'node:os';
+
+test('registration, project isolation, marked PDF/PNG, release, revoke', {timeout:90000}, async()=>{
+  const dir=await mkdtemp(path.join(os.tmpdir(),'viewly-'));
+  const sock=net.createServer();sock.listen(0,'127.0.0.1');await once(sock,'listening');
+  const port=sock.address().port;await new Promise(r=>sock.close(r));
+  const python=process.env.PYTHON||path.resolve('.venv/bin/python');
+  const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',VIEWLY_DATA:dir,NODE_ENV:'test',PYTHON:python},stdio:'inherit'});
+  const origin='http://127.0.0.1:'+port;
+  const call=(p,method='GET',data,headers={})=>fetch(origin+p,{method,headers:{...(data!==undefined?{'Content-Type':'application/json'}:{}),...headers},...(data!==undefined?{body:JSON.stringify(data)}:{})});
+  const status=async(p,expected,method='GET',data,headers={})=>{const r=await call(p,method,data,headers);assert.equal(r.status,expected,p+': '+(r.status!==expected?await r.text():''));return r;};
+  try{
+    let ready=false;
+    for(let i=0;i<80;i++){try{ready=(await call('/api/health')).ok;if(ready)break;}catch{}await new Promise(r=>setTimeout(r,100));}
+    assert.ok(ready,'server ready');
+    const register=async(email)=>{const r=await status('/api/register',200,'POST',{email,password:'Strong-pass-123'});return {Cookie:r.headers.get('set-cookie').split(';')[0]};};
+    const owner=await register('a@example.test'),other=await register('b@example.test');
+    await status('/api/login',401,'POST',{email:'a@example.test',password:'Wrong-password-123'});
+    await status('/api/projects',401);
+    await status('/api/projects',403,'POST',{title:'x',client:'x'},{...owner,Origin:'https://other.invalid'});
+    const p=await(await status('/api/projects',201,'POST',{title:'Design',client:'Client'},owner)).json();
+    const base='/api/projects/'+p.id;
+    assert.deepEqual(await(await status('/api/projects',200,'GET',undefined,other)).json(),[]);
+    await status(base+'/release',404,'POST',{released:true},other);
+    execFileSync(python,['-c','from PIL import Image; import fitz,sys; from pathlib import Path; p=Path(sys.argv[1]); Image.new("RGB",(640,480),"white").save(p/"sample.png"); d=fitz.open(); d.new_page(); d.new_page(); d.save(p/"sample.pdf")',dir]);
+    const upload=async(name,expected)=>{const bytes=await readFile(path.join(dir,name));const r=await fetch(origin+base+'/files',{method:'POST',headers:{...owner,'X-File-Name':name,'Content-Type':'application/octet-stream'},body:bytes});assert.equal(r.status,expected,r.status===expected?'':await r.text());return {bytes,meta:await r.json()};};
+    const image=await upload('sample.png',201),pdf=await upload('sample.pdf',201);
+    assert.equal(image.meta.pages,1);assert.equal(pdf.meta.pages,2);
+    const t=await(await status(base+'/share',200,'POST',{hours:24},owner)).json();
+    const sh={'X-Viewly-Share':t.token};
+    const f='/api/shared/files/'+image.meta.id;
+    const original=f+'/original';
+    await status('/api/shared',404);
+    await status('/api/shared',200,'GET',undefined,sh);
+    await status(original,403,'GET',undefined,sh);
+    await status('/api/owner/files/'+image.meta.id+'/original',404,'GET',undefined,other);
+    await status(f+'/preview/2',404,'GET',undefined,sh);
+    const preview=await status(f+'/preview/1',200,'GET',undefined,sh);
+    assert.equal(preview.headers.get('content-type'),'image/jpeg');
+    assert.notDeepEqual(Buffer.from(await preview.arrayBuffer()),image.bytes);
+    await status('/api/shared/files/'+pdf.meta.id+'/preview/2',200,'GET',undefined,sh);
+    await status('/data/viewly.sqlite',404);
+    await status(base+'/release',200,'POST',{released:true},owner);
+    assert.deepEqual(Buffer.from(await(await status(original,200,'GET',undefined,sh)).arrayBuffer()),image.bytes);
+    const newShare=await(await status(base+'/share',200,'POST',{hours:1},owner)).json();
+    await status(original,404,'GET',undefined,sh);
+    await status(original,403,'GET',undefined,{'X-Viewly-Share':newShare.token});
+    await status(base+'/revoke',200,'POST',undefined,owner);
+    await status('/api/shared',404,'GET',undefined,{'X-Viewly-Share':newShare.token});
+    await status('/api/logout',200,'POST',undefined,owner);
+    await status('/api/me',401,'GET',undefined,owner);
+  }finally{child.kill();await once(child,'exit').catch(()=>{});await rm(dir,{recursive:true,force:true});}
+});

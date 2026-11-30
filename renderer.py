@@ -30,6 +30,10 @@ def save(im, number):
     overlay = overlay.rotate(28, resample=Image.Resampling.BICUBIC)
     x, y = (side-w)//2, (side-h)//2
     base.alpha_composite(overlay.crop((x,y,x+w,y+h)))
+    # Central mark also covers very narrow or small previews.
+    stamp = ImageDraw.Draw(base)
+    center_font = ImageFont.load_default(size=max(8,min(size,w//16,h//4)))
+    stamp.text((w//2,h//2), "VIEWLY", font=center_font, anchor="mm", fill=(255,255,255,180), stroke_width=1, stroke_fill=(25,20,40,180))
     base.convert("RGB").save(directory / f"{number}.jpg", quality=76, optimize=True)
 
 with source.open("rb") as stream:
