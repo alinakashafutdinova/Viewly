@@ -1,0 +1,54 @@
+name: Viewly desktop builds
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop, main]
+    paths: ['desktop/**', '.github/workflows/desktop.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+            args: --win --x64
+          - os: macos-latest
+            platform: macos-arm64
+            args: --mac --arm64
+          - os: macos-latest
+            platform: macos-x64
+            args: --mac --x64
+          - os: ubuntu-latest
+            platform: linux
+            args: --linux --x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      VIEWLY_DESKTOP_ORIGIN: ${{ vars.VIEWLY_DESKTOP_ORIGIN || 'http://127.0.0.1:3000' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: node --check main.mjs
+      - run: npm run dist -- ${{ matrix.args }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: viewly-desktop-${{ matrix.platform }}
+          path: |
+            desktop/dist/*.exe
+            desktop/dist/*.msi
+            desktop/dist/*.dmg
+            desktop/dist/*.AppImage
+            desktop/dist/*.deb
+          if-no-files-found: error
+          retention-days: 14

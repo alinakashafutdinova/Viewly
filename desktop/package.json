@@ -1,0 +1,68 @@
+{
+  "name": "viewly-desktop",
+  "productName": "Viewly",
+  "version": "0.8.6",
+  "description": "Viewly creative workspace desktop client",
+  "author": {
+    "name": "Viewly",
+    "email": "dev@viewly.invalid"
+  },
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "prepare": "node icon.mjs && node configure.mjs",
+    "start": "electron .",
+    "test": "node --test policy.test.mjs",
+    "dist": "node icon.mjs && node configure.mjs && electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "app.viewly.desktop",
+    "productName": "Viewly",
+    "asar": true,
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.mjs",
+      "policy.mjs",
+      "server.json",
+      "build/icon.png"
+    ],
+    "artifactName": "Viewly-${version}-${os}-${arch}.${ext}",
+    "win": {
+      "target": [
+        "nsis",
+        "msi"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png",
+      "identity": null
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Office",
+      "icon": "build/icon.png",
+      "maintainer": "Viewly <dev@viewly.invalid>"
+    }
+  }
+}
