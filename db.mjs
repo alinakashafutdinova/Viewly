@@ -16,6 +16,16 @@ CREATE TABLE IF NOT EXISTS sessions(hash CHAR(64) PRIMARY KEY, user_id CHAR(36) 
 CREATE TABLE IF NOT EXISTS projects(id CHAR(36) PRIMARY KEY, owner CHAR(36) NOT NULL, title VARCHAR(160) NOT NULL, client VARCHAR(160) NOT NULL, share_hash CHAR(64) UNIQUE, expires BIGINT NOT NULL DEFAULT 0, released TINYINT NOT NULL DEFAULT 0, created BIGINT NOT NULL, FOREIGN KEY (owner) REFERENCES users(id), INDEX projects_owner(owner,created));
 CREATE TABLE IF NOT EXISTS files(id CHAR(36) PRIMARY KEY, project CHAR(36) NOT NULL, name VARCHAR(200) NOT NULL, pages INT NOT NULL, bytes BIGINT NOT NULL, stored_bytes BIGINT NOT NULL, FOREIGN KEY (project) REFERENCES projects(id) ON DELETE CASCADE, INDEX files_project(project));
 CREATE TABLE IF NOT EXISTS feedback(id CHAR(36) PRIMARY KEY, file_id CHAR(36) NOT NULL, page INT NOT NULL, actor VARCHAR(10) NOT NULL, kind VARCHAR(12) NOT NULL, message VARCHAR(2000) NOT NULL, resolved TINYINT NOT NULL DEFAULT 0, created BIGINT NOT NULL, FOREIGN KEY (file_id) REFERENCES files(id) ON DELETE CASCADE, INDEX feedback_file(file_id,created,id));`.split(';').filter(x=>x.trim()))await pool.query(ddl);
+      for(const [table,column,definition] of [
+        ['projects','share_password','VARCHAR(200) NULL'],
+        ['projects','view_count','BIGINT NOT NULL DEFAULT 0'],
+        ['projects','last_view','BIGINT NOT NULL DEFAULT 0'],
+        ['files','version_group','CHAR(36) NULL'],
+        ['files','version_no','INT NOT NULL DEFAULT 1']
+      ]){
+        const [cols]=await pool.query('SHOW COLUMNS FROM '+table+' LIKE ?',[column]);
+        if(!cols.length)await pool.query('ALTER TABLE '+table+' ADD COLUMN '+column+' '+definition);
+      }
     }catch(e){await pool.end();throw e;}
     const all=async(s,...a)=>(await pool.execute(s,a))[0];
     return {all,query:async(s,...a)=>(await all(s,...a))[0],run:all,close:()=>pool.end()};
@@ -32,6 +42,15 @@ CREATE INDEX IF NOT EXISTS files_project ON files(project);
 CREATE TABLE IF NOT EXISTS feedback(id TEXT PRIMARY KEY, file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE, page INTEGER NOT NULL, actor TEXT NOT NULL, kind TEXT NOT NULL, message TEXT NOT NULL, resolved INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS feedback_file ON feedback(file_id,created,id);`);
   if(!db.prepare('PRAGMA table_info(files)').all().some(c=>c.name==='stored_bytes'))db.exec('ALTER TABLE files ADD COLUMN stored_bytes INTEGER NOT NULL DEFAULT 0');
+  for(const [table,column,definition] of [
+    ['projects','share_password','TEXT'],
+    ['projects','view_count','INTEGER NOT NULL DEFAULT 0'],
+    ['projects','last_view','INTEGER NOT NULL DEFAULT 0'],
+    ['files','version_group','TEXT'],
+    ['files','version_no','INTEGER NOT NULL DEFAULT 1']
+  ]){
+    if(!db.prepare('PRAGMA table_info('+table+')').all().some(c=>c.name===column))db.exec('ALTER TABLE '+table+' ADD COLUMN '+column+' '+definition);
+  }
   for(const f of db.prepare('SELECT id,bytes FROM files WHERE stored_bytes=0').all()){
     let size=0;try{for(const entry of await readdir(path.join(data,f.id)))size+=(await stat(path.join(data,f.id,entry))).size;}catch{size=f.bytes;}
     db.prepare('UPDATE files SET stored_bytes=? WHERE id=?').run(Math.max(f.bytes,size),f.id);

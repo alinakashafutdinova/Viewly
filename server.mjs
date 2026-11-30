@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { openDatabase } from './db.mjs';
-import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
+import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash, createHmac } from 'node:crypto';
 import { mkdir, writeFile, readdir, rm, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
@@ -98,23 +98,33 @@ async function owned(req,id){
   const p=await query('SELECT * FROM projects WHERE id=? AND owner=?',id,u.id);
   if(!p)fail(404,'Проект не найден');return p;
 }
-async function shared(req){
+const accessKey=randomBytes(32);
+function accessSignature(p,expiry){return createHmac('sha256',accessKey).update(p.share_hash+':'+p.share_password+':'+expiry).digest('hex');}
+async function shared(req,unlockOnly=false){
   const t=req.headers['x-viewly-share'];
   if(typeof t!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(t))fail(404,'Ссылка недействительна');
   const p=await query('SELECT * FROM projects WHERE share_hash=? AND expires>?',hash(t),now());
-  if(!p)fail(404,'Ссылка истекла или отозвана');return p;
+  if(!p)fail(404,'Ссылка истекла или отозвана');
+  if(p.share_password&&!unlockOnly){
+    const value=req.headers['x-viewly-access'];
+    const grant=typeof value==='string'&&/^(\d{13})\.([a-f0-9]{64})$/.exec(value);
+    if(!grant||Number(grant[1])<=now()||Number(grant[1])>Number(p.expires)||!timingSafeEqual(Buffer.from(grant[2]),Buffer.from(accessSignature(p,grant[1]))))fail(401,'Введите пароль для доступа к проекту');
+  }
+  return p;
 }
 const decisionKinds=['approved','changes','pending'];
 async function fileFeedback(id){
   const events=await all('SELECT id,page,actor,kind,message,resolved,created FROM feedback WHERE file_id=? ORDER BY created ASC,id ASC',id);
   return {events:events.map(e=>({...e,resolved:!!e.resolved})),status:events.filter(e=>decisionKinds.includes(e.kind)).at(-1)?.kind||'pending'};
 }
-async function project(p){
-  const files=await all(`SELECT f.id,f.name,f.pages,f.bytes,
+async function isLatest(f){const r=await query('SELECT MAX(version_no) n FROM files WHERE project=? AND COALESCE(version_group,id)=?',f.project,f.version_group||f.id);return Number(r.n)===Number(f.version_no);}
+async function project(p,owner=true){
+  const files=await all(`SELECT f.id,f.name,f.pages,f.bytes,COALESCE(f.version_group,f.id) AS version_group,f.version_no,
   COALESCE((SELECT kind FROM feedback WHERE file_id=f.id AND kind IN ('approved','changes','pending') ORDER BY created DESC,id DESC LIMIT 1),'pending') AS review_status,
   (SELECT COUNT(*) FROM feedback WHERE file_id=f.id AND kind='comment' AND resolved=0) AS open_comments
-  FROM files f WHERE f.project=? ORDER BY f.id`,p.id);
-  return {id:p.id,title:p.title,client:p.client,expires:p.expires,released:!!p.released,created:p.created,files:files.map(f=>({...f,open_comments:Number(f.open_comments)}))};
+  FROM files f WHERE f.project=? ORDER BY COALESCE(f.version_group,f.id),f.version_no DESC`,p.id);
+  const seen=new Set();
+  return {id:p.id,title:p.title,client:p.client,expires:p.expires,released:!!p.released,created:p.created,...(owner?{passwordProtected:!!p.share_password,viewCount:Number(p.view_count),lastView:Number(p.last_view)}:{}),files:files.map(f=>{const latest=!seen.has(f.version_group);seen.add(f.version_group);return {...f,version_no:Number(f.version_no),is_latest:latest,open_comments:Number(f.open_comments)};})};
 }
 async function feedbackAccess(req,mode,id){
   const f=await query('SELECT * FROM files WHERE id=?',id);
@@ -202,6 +212,7 @@ const app=http.createServer(async(req,res)=>{
       const u=await user(req);unlock=lock(u.id);
       const f=await query('SELECT * FROM files WHERE id=?',edit[1]);if(!f)fail(404,'Файл не найден');
       await owned(req,f.project);
+      await run('UPDATE projects SET released=0 WHERE id=?',f.project);
       await run('DELETE FROM files WHERE id=?',f.id);
       await removeFolder(f.id);return json(res,{ok:true});
     }
@@ -212,11 +223,13 @@ const app=http.createServer(async(req,res)=>{
       if(action==='share'){
         const b=await input(req),hours=b.hours;
         if(!Number.isInteger(hours)||hours<1||hours>168)fail(400,'Срок ссылки: от 1 до 168 часов');
+        const pass=b.password??'';
+        if(typeof pass!=='string'||pass.length>128||(pass!==''&&pass.length<8))fail(400,'Пароль ссылки: от 8 до 128 символов или пустое поле');
         const t=token(),expires=now()+hours*3600000;
-        await run('UPDATE projects SET share_hash=?,expires=?,released=0 WHERE id=?',hash(t),expires,proj.id);
+        await run('UPDATE projects SET share_hash=?,expires=?,released=0,share_password=? WHERE id=?',hash(t),expires,pass?password(pass):null,proj.id);
         return json(res,{token:t,expires});
       }
-      if(action==='revoke'){await run('UPDATE projects SET share_hash=NULL,expires=0,released=0 WHERE id=?',proj.id);return json(res,{ok:true});}
+      if(action==='revoke'){await run('UPDATE projects SET share_hash=NULL,expires=0,released=0,share_password=NULL WHERE id=?',proj.id);return json(res,{ok:true});}
       if(action==='release'){
         const b=await input(req);if(typeof b.released!=='boolean')fail(400,'Некорректный статус');
         await run('UPDATE projects SET released=? WHERE id=?',Number(b.released),proj.id);return json(res,{ok:true});
@@ -227,6 +240,15 @@ const app=http.createServer(async(req,res)=>{
       if(/[\x00-\x1f\/\\]/.test(name))fail(400,'Недопустимое имя файла');
       const settings=uploadOptions(req,proj,name);
       const id=randomUUID(),dir=folder(id);
+      let group=id,version=1;
+      const previous=req.headers['x-viewly-version-of'];
+      if(previous!==undefined){
+        if(typeof previous!=='string'||!/^[a-f0-9-]{36}$/.test(previous))fail(400,'Некорректная версия');
+        const f=await query('SELECT * FROM files WHERE id=? AND project=?',previous,proj.id);
+        if(!f)fail(404,'Исходная работа не найдена');
+        if(!await isLatest(f))fail(409,'Выберите последнюю версию работы');
+        group=f.version_group||f.id;version=Number(f.version_no)+1;
+      }
       rendering++;
       try{
         const bytes=await body(req,MAX);if(!bytes.length)fail(400,'Пустой файл');
@@ -245,8 +267,8 @@ const app=http.createServer(async(req,res)=>{
         let stored=0;for(const entry of await readdir(dir))stored+=(await stat(path.join(dir,entry))).size;
         if(await usage(proj.owner)+stored>QUOTA)fail(413,'Недостаточно места для оригинала и превью');
         await run('UPDATE projects SET released=0 WHERE id=?',proj.id);
-        await run('INSERT INTO files(id,project,name,pages,bytes,stored_bytes) VALUES(?,?,?,?,?,?)',id,proj.id,name,pages,bytes.length,stored);
-        return json(res,{id,name,pages,bytes:bytes.length},201);
+        await run('INSERT INTO files(id,project,name,pages,bytes,stored_bytes,version_group,version_no) VALUES(?,?,?,?,?,?,?,?)',id,proj.id,name,pages,bytes.length,stored,group,version);
+        return json(res,{id,name,pages,bytes:bytes.length,version_group:group,version_no:version,is_latest:true},201);
       }catch(e){await rm(dir,{recursive:true,force:true});throw e;}finally{rendering--;}
     }
     const feedbackRoute=/^\/api\/(owner|shared)\/files\/([a-f0-9-]{36})\/feedback(?:\/([a-f0-9-]{36}))?$/.exec(p);
@@ -259,6 +281,7 @@ const app=http.createServer(async(req,res)=>{
       const b=await input(req);
       unlock=lock(proj.owner);
       ({f,proj}=await feedbackAccess(req,mode,id));
+      if(mode==='shared'&&!await isLatest(f))fail(409,'Архивная версия доступна только для просмотра');
       if(m==='POST'&&!eventId){
         const kind=b.kind;
         if(!['comment',...decisionKinds].includes(kind))fail(400,'Некорректное действие');
@@ -289,14 +312,28 @@ const app=http.createServer(async(req,res)=>{
       }
       fail(405,'Метод не поддерживается');
     }
-    if(m==='GET'&&p==='/api/shared')return json(res,await project(await shared(req)));
+    if(m==='POST'&&p==='/api/shared/unlock'){
+      limit('unlock:'+ip,12,300000);
+      const proj=await shared(req,true);
+      limit('unlock-project:'+proj.id,30,300000);
+      const b=await input(req),pass=b.password;
+      if(typeof pass!=='string'||pass.length>128||!proj.share_password||!matches(pass,proj.share_password))fail(401,'Неверный пароль ссылки');
+      const expiry=String(Math.min(Number(proj.expires),now()+24*3600000));
+      return json(res,{access:expiry+'.'+accessSignature(proj,expiry)});
+    }
+    if(m==='GET'&&p==='/api/shared'){
+      const proj=await shared(req);
+      const result=await project(proj,false);
+      await run('UPDATE projects SET view_count=view_count+1,last_view=? WHERE id=? AND share_hash=?',now(),proj.id,proj.share_hash);
+      return json(res,result);
+    }
     a=/^\/api\/(owner|shared)\/files\/([a-f0-9-]{36})\/(preview\/(\d+)|original)$/.exec(p);
     if(m==='GET'&&a){
       const f=await query('SELECT * FROM files WHERE id=?',a[2]);if(!f)fail(404,'Файл не найден');
       const proj=a[1]==='owner'?await owned(req,f.project):await shared(req);
       if(proj.id!==f.project)fail(404,'Файл не найден');
       if(a[3]==='original'){
-        if(a[1]==='shared'&&!proj.released)fail(403,'Исходник ещё не открыт');
+        if(a[1]==='shared'&&(!proj.released||!await isLatest(f)))fail(403,'Исходник недоступен');
         return await send(res,path.join(folder(f.id),'original'),'application/octet-stream',"attachment; filename*=UTF-8''"+encodeURIComponent(f.name).replace(/['()*]/g,c=>'%'+c.charCodeAt(0).toString(16)));
       }
       const page=Number(a[4]);if(!Number.isInteger(page)||page<1||page>f.pages)fail(404,'Страница не найдена');
