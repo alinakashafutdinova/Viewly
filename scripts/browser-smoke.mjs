@@ -41,9 +41,14 @@ try{
   await review.locator('#viewerImage').waitFor({state:'visible'});
   await review.locator('#viewerThumbs button[data-page="2"]').click();
   await review.locator('#toggleFeedback').click();
+  await review.locator('#viewerImage').waitFor({state:'visible'});
+  await review.locator('#choosePin').click();
+  await review.locator('#viewerImage').click();
+  await review.locator('#pinLayer .pin-draft').waitFor({state:'attached'});
   await review.locator('#feedbackForm textarea').fill('Измените заголовок');
   await review.locator('#feedbackForm button').click();
   await review.locator('#feedbackEvents').getByText('Измените заголовок',{exact:true}).waitFor();
+  await review.locator('#pinLayer .pin-open').waitFor({state:'attached'});
   await review.locator('#feedbackForm textarea').fill('Пожалуйста, исправьте');
   await review.getByRole('button',{name:'Запросить правки',exact:true}).click();
   await review.locator('#feedbackStatus').filter({hasText:'Нужны правки'}).waitFor();
@@ -51,8 +56,10 @@ try{
   await page.getByRole('button',{name:'Просмотр',exact:true}).click();
   await page.locator('#viewerThumbs button[data-page="2"]').click();
   await page.locator('#toggleFeedback').click();
+  await page.locator('#pinLayer .pin-open').waitFor({state:'attached'});
   await page.getByRole('button',{name:'Закрыть замечание',exact:true}).click();
   await page.locator('#feedbackEvents').getByText('Замечание закрыто',{exact:true}).waitFor();
+  await page.locator('#pinLayer .pin-resolved').waitFor({state:'attached'});
   await page.locator('#viewer [data-close=viewer]').click();
   await review.getByRole('button',{name:'Просмотр',exact:true}).click();
   await review.locator('#toggleFeedback').click();
@@ -64,6 +71,12 @@ try{
 
   await page.getByRole('button',{name:'Открыть исходники',exact:true}).click();await page.locator('#acceptConfirm').click();await page.getByRole('button',{name:'Закрыть исходники',exact:true}).waitFor();await review.reload();await review.locator('#unlockForm').waitFor();await review.locator('#unlockForm input').fill('Browser-link-123');await review.locator('#unlockForm button').click();await review.getByRole('button',{name:'Скачать',exact:true}).waitFor();
   await page.getByRole('button',{name:'Отозвать ссылку',exact:true}).click();await page.locator('#acceptConfirm').click();await page.getByRole('button',{name:'Открыть исходники',exact:true}).waitFor();await review.reload();await review.locator('#reviewTitle').filter({hasText:'Проект недоступен'}).waitFor();
+  await page.locator('#activityButton').click();
+  await page.locator('#activityItems').getByText('Новое замечание клиента',{exact:true}).waitFor();
+  await page.locator('#activityUnread').click();
+  await page.locator('#activityRead').click();
+  await page.locator('#activityItems').getByText('Нет событий для отображения.',{exact:true}).waitFor();
+  await page.locator('#activityDialog [data-close=activityDialog]').click();
   await page.locator('.version-select').selectOption({index:1});
   await page.locator('.dropzone input[type=file]').setInputFiles(path.join(dir,'sample.pdf'));await page.locator('.dropzone > button').click();
   await page.getByRole('button',{name:'Сравнить версии',exact:true}).waitFor({timeout:60000});
