@@ -15,7 +15,8 @@ async function request(path,opts={}){
   if(!r.ok){let msg='Ошибка запроса: '+r.status;try{msg=(await r.json()).error||msg;}catch{}throw Object.assign(Error(msg),{status:r.status});}return r;
 }
 async function api(path,method='GET',data){return(await request(path,{method,...(data!==undefined?{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})})).json();}
-function show(id){const workspace=['dashboard','portfolioEditor','crm'].includes(id);for(const x of ['billingButton','crmButton','portfolioButton','activityButton','logout'])$('#'+x).hidden=!workspace;for(const x of ['welcome','auth','dashboard','review','portfolioEditor','crm'])$('#'+x).hidden=x!==id;$('#headerAuth').hidden=id!=='welcome';$('#headerLabel').textContent=id==='crm'?'Клиенты и сделки':id==='portfolioEditor'?'Конструктор портфолио':id==='dashboard'?'Рабочее пространство':id==='review'?'Приватный просмотр':'Пространство для творчества';}
+let adminAllowed=false;
+function show(id){const workspace=['dashboard','portfolioEditor','crm','adminPanel'].includes(id);$('#adminButton').hidden=!workspace||!adminAllowed;for(const x of ['billingButton','crmButton','portfolioButton','activityButton','logout'])$('#'+x).hidden=!workspace;for(const x of ['welcome','auth','dashboard','review','portfolioEditor','crm','adminPanel'])$('#'+x).hidden=x!==id;$('#headerAuth').hidden=id!=='welcome';$('#headerLabel').textContent=id==='adminPanel'?'Управление платформой':id==='crm'?'Клиенты и сделки':id==='portfolioEditor'?'Конструктор портфолио':id==='dashboard'?'Рабочее пространство':id==='review'?'Приватный просмотр':'Пространство для творчества';}
 function theme(mode){document.documentElement.dataset.theme=mode;$('#theme').textContent=mode==='dark'?'Светлая тема':'Тёмная тема';try{localStorage.setItem('viewly-theme',mode);}catch{}}
 let saved;try{saved=localStorage.getItem('viewly-theme');}catch{}theme(saved==='dark'||saved!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
 $('#theme').onclick=()=>theme(document.documentElement.dataset.theme==='dark'?'light':'dark');
@@ -166,7 +167,7 @@ function card(p){const c=el('article',undefined,'project'),cover=el('div',undefi
 function render(){const q=$('#search').value.trim().toLocaleLowerCase('ru'),sort=$('#sort').value;let list=projects.filter(p=>(filter==='all'||filter==='active'&&active(p)||filter==='released'&&p.released||filter==='locked'&&!p.released)&&(!q||(p.title+' '+p.client).toLocaleLowerCase('ru').includes(q)));list.sort((a,b)=>sort==='name'?a.title.localeCompare(b.title,'ru'):sort==='old'?Number(a.created)-Number(b.created):Number(b.created)-Number(a.created));const grid=$('#projects');grid.replaceChildren();$('#listTitle').textContent=filters[filter];if(!list.length){const empty=el('div',undefined,'empty');empty.append(el('h3',projects.length?'Ничего не найдено':'Ваш первый проект'),el('p',projects.length?'Измените поиск или фильтр.':'Добавьте работу и создайте приватную ссылку для заказчика.'));empty.append(button(projects.length?'Сбросить фильтры':'Создать проект',()=>{if(projects.length){$('#search').value='';setFilter('all');}else projectDialog();}));grid.append(empty);}else for(const p of list)grid.append(card(p));}
 function setFilter(f){filter=f;for(const b of $$('[data-filter]')){const on=b.dataset.filter===f;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));}render();}
 for(const b of $$('[data-filter]'))b.onclick=()=>setFilter(b.dataset.filter);$('#search').oninput=render;$('#sort').onchange=render;
-async function dashboard(){const [u,p]=await Promise.all([api('/api/me'),api('/api/projects')]);projects=p;show('dashboard');$('#account').textContent=u.email;$('#avatar').textContent=u.email[0].toUpperCase();$('#storageText').textContent=formatStorage(u.usedBytes)+' / '+formatStorage(u.quotaBytes);$('#currentPlanLabel').textContent='Тариф '+u.plan.name;$('#projectQuota').textContent=p.length+' / '+u.plan.projects+' проектов';$('#storageBar').max=u.quotaBytes;$('#storageBar').value=u.usedBytes;$('#statProjects').textContent=p.length;$('#statLinks').textContent=p.filter(active).length;$('#statFiles').textContent=p.reduce((s,x)=>s+x.files.length,0);render();refreshActivity();}
+async function dashboard(){const [u,p]=await Promise.all([api('/api/me'),api('/api/projects')]);projects=p;adminAllowed=!!u.isAdmin;show('dashboard');$('#account').textContent=u.email;$('#avatar').textContent=u.email[0].toUpperCase();$('#storageText').textContent=formatStorage(u.usedBytes)+' / '+formatStorage(u.quotaBytes);$('#currentPlanLabel').textContent='Тариф '+u.plan.name;$('#projectQuota').textContent=p.length+' / '+u.plan.projects+' проектов';$('#storageBar').max=u.quotaBytes;$('#storageBar').value=u.usedBytes;$('#statProjects').textContent=p.length;$('#statLinks').textContent=p.filter(active).length;$('#statFiles').textContent=p.reduce((s,x)=>s+x.files.length,0);render();refreshActivity();}
 $('#authForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;$('#authError').textContent='';try{await api('/api/'+authMode,'POST',Object.fromEntries(new FormData(e.target)));e.target.reset();e.target.elements.password.type='password';await dashboard();}catch(e){$('#authError').textContent=e.message;}finally{b.disabled=false;}};
 $('#logout').onclick=async()=>{try{await api('/api/logout','POST');projects=[];$('#projects').replaceChildren();location.href='/';}catch(e){notice(e.message);}};
 async function refreshReview(){
@@ -311,4 +312,42 @@ function drawBilling(b){
 async function refreshBilling(){const seq=++billingSeq;try{const b=await api('/api/billing');if(seq!==billingSeq)return;$('#billingError').textContent='';drawBilling(b);}catch(e){if(seq===billingSeq)$('#billingError').textContent=e.message;}}
 $('#billingButton').onclick=()=>{$('#billingError').textContent='';$('#billingCurrent').replaceChildren(el('p','Загрузка…'));$('#billingUsage').replaceChildren();$('#billingPlans').replaceChildren();$('#billingRequest').replaceChildren();$('#billingDialog').showModal();refreshBilling();};
 $('#billingDialog').addEventListener('close',()=>{billingSeq++;});
+let adminPage=1,adminSeq=0,adminSearch='',adminRequested=false,adminAction=null;
+const adminLabels={plan_changed:'Изменение тарифа',sessions_revoked:'Завершение сеансов',role_grant:'Назначение администратора',role_revoke:'Отзыв роли'};
+function adminCards(stats){
+  const root=$('#adminStats');root.replaceChildren();
+  for(const [label,value,detail] of [['Аккаунты',stats.users,'Всего'],['Регистрации',stats.registered30d,'За последние 30 дней'],['Free',stats.free,'Аккаунты'],['Pro',stats.pro,'Активные тарифы'],['Business',stats.business,'Активные тарифы'],['Запросы',stats.requests,'Ожидают рассмотрения'],['Проекты',stats.projects,'Всего'],['Файлы',stats.files,'С версиями'],['Хранилище',formatStorage(stats.storageBytes),'Учтённые файлы и обложки'],['Стоимость подписок',stats.nominalMonthlyRub.toLocaleString('ru-RU')+' ₽','По месячным ценам; не выручка']]){
+    const card=el('article',undefined,'crm-stat');card.append(el('small',label),el('strong',String(value)),el('p',detail));root.append(card);
+  }
+  $('#adminLegacy').textContent=stats.legacyRegistrations?'Аккаунтов без сохранённой даты регистрации: '+stats.legacyRegistrations+'. Они не включены в показатель за 30 дней.':'';
+}
+function adminRenderUsers(data){
+  $('#adminTotal').textContent='Найдено: '+data.total;$('#adminPage').textContent='Страница '+data.page+' из '+Math.max(1,Math.ceil(data.total/30));$('#adminPrev').disabled=data.page<=1;$('#adminNext').disabled=data.page*30>=data.total;
+  const root=$('#adminUsers');root.replaceChildren();if(!data.items.length)root.append(el('p','Нет пользователей по этому запросу.'));
+  for(const u of data.items){
+    const row=el('article',undefined,'admin-user'),who=el('div'),plan=el('div'),actions=el('div',undefined,'actions');
+    who.append(el('strong',u.email),el('small',u.registeredAt?'Регистрация: '+new Date(u.registeredAt).toLocaleDateString('ru-RU'):'Дата регистрации неизвестна'));
+    if(u.isAdmin)who.append(el('span','Администратор','status'));
+    plan.append(el('strong',u.plan.name),el('small',u.plan.expires?'До '+new Date(u.plan.expires).toLocaleString('ru-RU'):'Без срока'),el('small','Проектов: '+u.projects));
+    if(u.requestedPlan)plan.append(el('span','Запрос: '+u.requestedPlan,'status'));
+    actions.append(button('Изменить тариф',()=>openAdminAction(u,'plan')));
+    if(!u.isAdmin)actions.append(button('Завершить сеансы',()=>openAdminAction(u,'sessions')));
+    row.append(who,plan,actions);root.append(row);
+  }
+}
+function adminRenderAudit(items){const root=$('#adminAudit');root.replaceChildren();if(!items.length)root.append(el('p','Действий пока нет.'));for(const item of items){const row=el('article',undefined,'activity-item');row.append(el('strong',adminLabels[item.action]||item.action),el('p',item.actor+' → '+item.target),el('p',item.detail),el('small',new Date(Number(item.created)).toLocaleString('ru-RU')));root.append(row);}}
+async function loadAdmin(){
+  const seq=++adminSeq;
+  try{const [stats,users,events]=await Promise.all([api('/api/admin/overview'),api('/api/admin/users?q='+encodeURIComponent(adminSearch)+'&page='+adminPage+'&requested='+(adminRequested?'1':'0')),api('/api/admin/audit')]);if(seq!==adminSeq)return;adminCards(stats);adminRenderUsers(users);adminRenderAudit(events);$('#adminError').textContent='';}
+  catch(e){if(seq!==adminSeq)return;$('#adminError').textContent=e.message;$('#adminUsers').replaceChildren();$('#adminAudit').replaceChildren();$('#adminStats').replaceChildren();if(e.status===403||e.status===401){adminAllowed=false;$('#adminButton').hidden=true;}}
+}
+$('#adminButton').onclick=async()=>{if(!$('#portfolioEditor').hidden&&portfolioDirty&&!await ask('Открыть администрирование?','Несохранённые изменения портфолио будут потеряны.'))return;show('adminPanel');await loadAdmin();};
+$('#adminBack').onclick=()=>dashboard().catch(e=>notice(e.message));$('#adminRefresh').onclick=loadAdmin;
+$('#adminSearchForm').onsubmit=e=>{e.preventDefault();adminSearch=$('#adminSearch').value.trim();adminRequested=$('#adminRequested').checked;adminPage=1;loadAdmin();};
+$('#adminPrev').onclick=()=>{adminPage=Math.max(1,adminPage-1);loadAdmin();};$('#adminNext').onclick=()=>{adminPage++;loadAdmin();};
+function updateAdminDays(){const f=$('#adminActionForm'),active=adminAction?.kind==='plan'&&f.elements.plan.value!=='free';$('#adminDaysLabel').hidden=!active;f.elements.days.disabled=!active;f.elements.days.required=active;}
+function openAdminAction(u,kind){adminAction={u,kind};const f=$('#adminActionForm');f.reset();$('#adminActionTitle').textContent=kind==='plan'?'Изменить тариф':'Завершить все сеансы';$('#adminTarget').textContent=u.email;$('#adminPlanFields').hidden=kind!=='plan';f.elements.plan.value=u.requestedPlan||u.plan.id;$('#adminActionHint').textContent=kind==='plan'?'Срок заменяется новым сроком от текущей даты. Оплата не списывается.':'Все текущие входы будут завершены. Пользователь сможет войти снова; клиентские ссылки не отзываются.';$('#adminActionError').textContent='';updateAdminDays();$('#adminActionDialog').showModal();}
+$('#adminActionForm').elements.plan.onchange=updateAdminDays;
+$('#adminActionDialog').addEventListener('close',()=>{$('#adminActionForm').elements.password.value='';adminAction=null;});
+$('#adminActionForm').onsubmit=async e=>{e.preventDefault();const action=adminAction;if(!action)return;const b=e.submitter,f=e.target.elements;b.disabled=true;$('#adminActionError').textContent='';try{await api('/api/admin/users/'+action.u.id+'/'+action.kind,'POST',{password:f.password.value,plan:f.plan.value,days:Number(f.days.value)});$('#adminActionDialog').close();await loadAdmin();notice('Действие выполнено');}catch(e){$('#adminActionError').textContent=e.message;}finally{f.password.value='';b.disabled=false;}};
 init();
