@@ -15,7 +15,7 @@ async function request(path,opts={}){
   if(!r.ok){let msg='Ошибка запроса: '+r.status;try{msg=(await r.json()).error||msg;}catch{}throw Object.assign(Error(msg),{status:r.status});}return r;
 }
 async function api(path,method='GET',data){return(await request(path,{method,...(data!==undefined?{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})})).json();}
-function show(id){const workspace=['dashboard','portfolioEditor','crm'].includes(id);for(const x of ['crmButton','portfolioButton','activityButton','logout'])$('#'+x).hidden=!workspace;for(const x of ['welcome','auth','dashboard','review','portfolioEditor','crm'])$('#'+x).hidden=x!==id;$('#headerAuth').hidden=id!=='welcome';$('#headerLabel').textContent=id==='crm'?'Клиенты и сделки':id==='portfolioEditor'?'Конструктор портфолио':id==='dashboard'?'Рабочее пространство':id==='review'?'Приватный просмотр':'Пространство для творчества';}
+function show(id){const workspace=['dashboard','portfolioEditor','crm'].includes(id);for(const x of ['billingButton','crmButton','portfolioButton','activityButton','logout'])$('#'+x).hidden=!workspace;for(const x of ['welcome','auth','dashboard','review','portfolioEditor','crm'])$('#'+x).hidden=x!==id;$('#headerAuth').hidden=id!=='welcome';$('#headerLabel').textContent=id==='crm'?'Клиенты и сделки':id==='portfolioEditor'?'Конструктор портфолио':id==='dashboard'?'Рабочее пространство':id==='review'?'Приватный просмотр':'Пространство для творчества';}
 function theme(mode){document.documentElement.dataset.theme=mode;$('#theme').textContent=mode==='dark'?'Светлая тема':'Тёмная тема';try{localStorage.setItem('viewly-theme',mode);}catch{}}
 let saved;try{saved=localStorage.getItem('viewly-theme');}catch{}theme(saved==='dark'||saved!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
 $('#theme').onclick=()=>theme(document.documentElement.dataset.theme==='dark'?'light':'dark');
@@ -166,7 +166,7 @@ function card(p){const c=el('article',undefined,'project'),cover=el('div',undefi
 function render(){const q=$('#search').value.trim().toLocaleLowerCase('ru'),sort=$('#sort').value;let list=projects.filter(p=>(filter==='all'||filter==='active'&&active(p)||filter==='released'&&p.released||filter==='locked'&&!p.released)&&(!q||(p.title+' '+p.client).toLocaleLowerCase('ru').includes(q)));list.sort((a,b)=>sort==='name'?a.title.localeCompare(b.title,'ru'):sort==='old'?Number(a.created)-Number(b.created):Number(b.created)-Number(a.created));const grid=$('#projects');grid.replaceChildren();$('#listTitle').textContent=filters[filter];if(!list.length){const empty=el('div',undefined,'empty');empty.append(el('h3',projects.length?'Ничего не найдено':'Ваш первый проект'),el('p',projects.length?'Измените поиск или фильтр.':'Добавьте работу и создайте приватную ссылку для заказчика.'));empty.append(button(projects.length?'Сбросить фильтры':'Создать проект',()=>{if(projects.length){$('#search').value='';setFilter('all');}else projectDialog();}));grid.append(empty);}else for(const p of list)grid.append(card(p));}
 function setFilter(f){filter=f;for(const b of $$('[data-filter]')){const on=b.dataset.filter===f;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));}render();}
 for(const b of $$('[data-filter]'))b.onclick=()=>setFilter(b.dataset.filter);$('#search').oninput=render;$('#sort').onchange=render;
-async function dashboard(){const [u,p]=await Promise.all([api('/api/me'),api('/api/projects')]);projects=p;show('dashboard');$('#account').textContent=u.email;$('#avatar').textContent=u.email[0].toUpperCase();$('#storageText').textContent=(u.usedBytes/1048576).toFixed(2)+' / '+(u.quotaBytes/1048576).toFixed(0)+' МБ';$('#storageBar').max=u.quotaBytes;$('#storageBar').value=u.usedBytes;$('#statProjects').textContent=p.length;$('#statLinks').textContent=p.filter(active).length;$('#statFiles').textContent=p.reduce((s,x)=>s+x.files.length,0);render();refreshActivity();}
+async function dashboard(){const [u,p]=await Promise.all([api('/api/me'),api('/api/projects')]);projects=p;show('dashboard');$('#account').textContent=u.email;$('#avatar').textContent=u.email[0].toUpperCase();$('#storageText').textContent=formatStorage(u.usedBytes)+' / '+formatStorage(u.quotaBytes);$('#currentPlanLabel').textContent='Тариф '+u.plan.name;$('#projectQuota').textContent=p.length+' / '+u.plan.projects+' проектов';$('#storageBar').max=u.quotaBytes;$('#storageBar').value=u.usedBytes;$('#statProjects').textContent=p.length;$('#statLinks').textContent=p.filter(active).length;$('#statFiles').textContent=p.reduce((s,x)=>s+x.files.length,0);render();refreshActivity();}
 $('#authForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;$('#authError').textContent='';try{await api('/api/'+authMode,'POST',Object.fromEntries(new FormData(e.target)));e.target.reset();e.target.elements.password.type='password';await dashboard();}catch(e){$('#authError').textContent=e.message;}finally{b.disabled=false;}};
 $('#logout').onclick=async()=>{try{await api('/api/logout','POST');projects=[];$('#projects').replaceChildren();location.href='/';}catch(e){notice(e.message);}};
 async function refreshReview(){
@@ -287,4 +287,28 @@ function renderCalendar(){
 }
 function csvCell(value){let v=String(value??'');if(/^[\s]*[=+@-]/.test(v)||/^[\t\r\n]/.test(v))v="'"+v;return '"'+v.replaceAll('"','""')+'"';}
 $('#financeExport').onclick=()=>{const c=$('#crmCurrency').value,month=monthValue('financeMonth'),rows=financeRowsFor(c).filter(x=>x.date.startsWith(month+'-'));const values=[['Дата','Тип','Заказ или категория','Валюта','Сумма','Комментарий'],...rows.map(x=>[x.date,x.kind==='payment'?'Поступление':'Расход',x.title,c,(x.amount_minor/100).toFixed(2),x.note])];const blob=new Blob(['\ufeff'+values.map(row=>row.map(csvCell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download='viewly-'+c+'-'+month+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+function formatStorage(n){return n>=1024**3?(n/1024**3).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ГиБ':(n/1024**2).toLocaleString('ru-RU',{maximumFractionDigits:2})+' МиБ';}
+let billingSeq=0;
+function drawBilling(b){
+  const current=$('#billingCurrent');current.replaceChildren(el('strong','Текущий тариф: '+b.plan.name),el('p',b.plan.expires?'Действует до '+new Date(b.plan.expires).toLocaleString('ru-RU'):'Бесплатный тариф без срока действия'));
+  const usage=$('#billingUsage');usage.replaceChildren();
+  for(const [label,used,max,format] of [['Хранилище',b.usage.storageBytes,b.plan.storageBytes,formatStorage],['Проекты',b.usage.projects,b.plan.projects,String],['Заявки',b.usage.leads,b.plan.leads,String]]){
+    const row=el('div',undefined,'billing-meter'),p=el('progress');p.max=max;p.value=Math.min(used,max);p.setAttribute('aria-label',label);row.append(el('strong',label),el('small',format(used)+' / '+format(max)),p);if(used>=max)row.append(el('small','Лимит достигнут. Существующие данные сохранены.','error'));usage.append(row);
+  }
+  const req=$('#billingRequest');req.replaceChildren();
+  if(b.request){const plan=b.plans.find(p=>p.id===b.request.plan);req.append(el('p','Запрошен тариф '+(plan?.name||b.request.plan)+' · ожидает ручного рассмотрения.'),button('Отменить запрос',async()=>{await api('/api/billing/request','DELETE');await refreshBilling();}));}
+  const grid=$('#billingPlans');grid.replaceChildren();
+  for(const p of b.plans){
+    const c=el('article',undefined,'billing-plan');if(p.id===b.plan.id)c.classList.add('current');
+    c.append(el('h3',p.name),el('strong',p.priceRub.toLocaleString('ru-RU')+' ₽ / мес.'),el('p',p.projects+' проектов'),el('p',formatStorage(p.storageBytes)+' хранилища'),el('p',p.filesPerProject+' файлов на проект'),el('p',p.leads+' заявок'),el('small','Портфолио, согласование, CRM и финансы'));
+    if(p.id===b.plan.id)c.append(el('span','Ваш тариф','status'));
+    else if(p.id==='free')c.append(el('small','Доступен после окончания платного тарифа'));
+    else if(b.request?.plan===p.id)c.append(el('span','Запрос отправлен','status'));
+    else c.append(button('Запросить '+p.name,async()=>{if(!await ask('Запросить '+p.name+'?','Оплата не списывается. Оператор сможет активировать тариф вручную.'))return;await api('/api/billing/request','POST',{plan:p.id});await refreshBilling();}));
+    grid.append(c);
+  }
+}
+async function refreshBilling(){const seq=++billingSeq;try{const b=await api('/api/billing');if(seq!==billingSeq)return;$('#billingError').textContent='';drawBilling(b);}catch(e){if(seq===billingSeq)$('#billingError').textContent=e.message;}}
+$('#billingButton').onclick=()=>{$('#billingError').textContent='';$('#billingCurrent').replaceChildren(el('p','Загрузка…'));$('#billingUsage').replaceChildren();$('#billingPlans').replaceChildren();$('#billingRequest').replaceChildren();$('#billingDialog').showModal();refreshBilling();};
+$('#billingDialog').addEventListener('close',()=>{billingSeq++;});
 init();
