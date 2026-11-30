@@ -26,14 +26,24 @@ CREATE TABLE IF NOT EXISTS portfolio_leads(id CHAR(36) PRIMARY KEY, owner CHAR(3
         ['projects','last_view','BIGINT NOT NULL DEFAULT 0'],
         ['files','version_group','CHAR(36) NULL'],
         ['files','version_no','INT NOT NULL DEFAULT 1'],
-        ['feedback','pin_x','INT NULL'],['feedback','pin_y','INT NULL']
+        ['feedback','pin_x','INT NULL'],['feedback','pin_y','INT NULL'],
+        ['portfolio_leads','stage',"VARCHAR(16) NOT NULL DEFAULT 'new'"],
+        ['portfolio_leads','deal_title',"VARCHAR(160) NOT NULL DEFAULT ''"],
+        ['portfolio_leads','currency',"CHAR(3) NOT NULL DEFAULT 'RUB'"],
+        ['portfolio_leads','amount_minor','BIGINT NOT NULL DEFAULT 0'],
+        ['portfolio_leads','paid_minor','BIGINT NOT NULL DEFAULT 0'],
+        ['portfolio_leads','deadline',"VARCHAR(10) NOT NULL DEFAULT ''"],
+        ['portfolio_leads','notes','TEXT NULL'],
+        ['portfolio_leads','project_id','CHAR(36) NULL'],
+        ['portfolio_leads','source',"VARCHAR(12) NOT NULL DEFAULT 'portfolio'"]
       ]){
         const [cols]=await pool.query('SHOW COLUMNS FROM '+table+' LIKE ?',[column]);
         if(!cols.length)await pool.query('ALTER TABLE '+table+' ADD COLUMN '+column+' '+definition);
       }
     }catch(e){await pool.end();throw e;}
     const all=async(s,...a)=>(await pool.execute(s,a))[0];
-    return {all,query:async(s,...a)=>(await all(s,...a))[0],run:all,close:()=>pool.end()};
+    const transaction=async(statements)=>{const c=await pool.getConnection();try{await c.beginTransaction();for(const [sql,...args] of statements)await c.execute(sql,args);await c.commit();}catch(e){await c.rollback();throw e;}finally{c.release();}};
+    return {all,query:async(s,...a)=>(await all(s,...a))[0],run:all,transaction,close:()=>pool.end()};
   }
   const {DatabaseSync}=await import('node:sqlite');
   const db=new DatabaseSync(path.join(data,'viewly.sqlite'));
@@ -60,7 +70,16 @@ CREATE INDEX IF NOT EXISTS portfolio_leads_owner ON portfolio_leads(owner,create
     ['projects','last_view','INTEGER NOT NULL DEFAULT 0'],
     ['files','version_group','TEXT'],
     ['files','version_no','INTEGER NOT NULL DEFAULT 1'],
-    ['feedback','pin_x','INTEGER'],['feedback','pin_y','INTEGER']
+    ['feedback','pin_x','INTEGER'],['feedback','pin_y','INTEGER'],
+    ['portfolio_leads','stage',"TEXT NOT NULL DEFAULT 'new'"],
+    ['portfolio_leads','deal_title',"TEXT NOT NULL DEFAULT ''"],
+    ['portfolio_leads','currency',"TEXT NOT NULL DEFAULT 'RUB'"],
+    ['portfolio_leads','amount_minor','INTEGER NOT NULL DEFAULT 0'],
+    ['portfolio_leads','paid_minor','INTEGER NOT NULL DEFAULT 0'],
+    ['portfolio_leads','deadline',"TEXT NOT NULL DEFAULT ''"],
+    ['portfolio_leads','notes','TEXT'],
+    ['portfolio_leads','project_id','TEXT'],
+    ['portfolio_leads','source',"TEXT NOT NULL DEFAULT 'portfolio'"]
   ]){
     if(!db.prepare('PRAGMA table_info('+table+')').all().some(c=>c.name===column))db.exec('ALTER TABLE '+table+' ADD COLUMN '+column+' '+definition);
   }
@@ -68,5 +87,7 @@ CREATE INDEX IF NOT EXISTS portfolio_leads_owner ON portfolio_leads(owner,create
     let size=0;try{for(const entry of await readdir(path.join(data,f.id)))size+=(await stat(path.join(data,f.id,entry))).size;}catch{size=f.bytes;}
     db.prepare('UPDATE files SET stored_bytes=? WHERE id=?').run(Math.max(f.bytes,size),f.id);
   }
-  return {query:async(s,...a)=>db.prepare(s).get(...a),all:async(s,...a)=>db.prepare(s).all(...a),run:async(s,...a)=>db.prepare(s).run(...a),close:async()=>db.close()};
+  // The transaction callback must be synchronous for SQLite so unrelated HTTP requests cannot interleave.
+  const transaction=async(statements)=>{db.exec('BEGIN IMMEDIATE');try{for(const [sql,...args] of statements)db.prepare(sql).run(...args);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}};
+  return {query:async(s,...a)=>db.prepare(s).get(...a),all:async(s,...a)=>db.prepare(s).all(...a),run:async(s,...a)=>db.prepare(s).run(...a),transaction,close:async()=>db.close()};
 }

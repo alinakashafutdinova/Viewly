@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const root=path.dirname(fileURLToPath(import.meta.url));
 const data=path.resolve(process.env.VIEWLY_DATA || path.join(root,'data'));
 await mkdir(data,{recursive:true,mode:0o700});
-const {query,all,run,close}=await openDatabase(data);
+const {query,all,run,transaction,close}=await openDatabase(data);
 const now=()=>Date.now();
 const token=()=>randomBytes(32).toString('base64url');
 const hash=t=>createHash('sha256').update(t).digest('hex');
@@ -156,6 +156,20 @@ async function send(res,file,type,disposition){
   res.writeHead(200,{'Content-Type':type,'Content-Length':info.size,...(disposition?{'Content-Disposition':disposition}:{})});
   await pipeline(createReadStream(file),res);
 }
+const crmStages=['new','discussion','proposal','active','done','lost'];
+const crmCurrencies=['RUB','USD','EUR'];
+function crmText(v,max){if(typeof v!=='string'||v.length>max||/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(v))fail(400,'Проверьте поля заявки');return v.trim();}
+function crmFields(b){
+  const name=text(b.name,120),contact=crmText(b.contact,254),message=crmText(b.message,2000),title=crmText(b.deal_title,160),notes=crmText(b.notes,4000);
+  if(!crmStages.includes(b.stage)||!crmCurrencies.includes(b.currency))fail(400,'Некорректный статус или валюта');
+  const amount=b.amount_minor,paid=b.paid_minor;
+  if(!Number.isSafeInteger(amount)||!Number.isSafeInteger(paid)||amount<0||amount>100000000000||paid<0||paid>amount)fail(400,'Проверьте сумму заказа и полученную оплату');
+  const deadline=crmText(b.deadline,10);
+  if(deadline&&(!/^\d{4}-\d{2}-\d{2}$/.test(deadline)||!Number.isFinite(Date.parse(deadline))||new Date(deadline).toISOString().slice(0,10)!==deadline))fail(400,'Некорректный срок');
+  return [name,contact,message,title,b.stage,b.currency,amount,paid,deadline,notes];
+}
+function crmRow(r){return {...r,amount_minor:Number(r.amount_minor),paid_minor:Number(r.paid_minor),created:Number(r.created),notes:r.notes||''};}
+async function crmList(owner){return (await all('SELECT l.id,l.name,l.contact,l.message,l.deal_title,l.stage,l.currency,l.amount_minor,l.paid_minor,l.deadline,l.notes,l.source,l.created,p.id AS project_id FROM portfolio_leads l LEFT JOIN projects p ON p.id=l.project_id AND p.owner=l.owner WHERE l.owner=? ORDER BY l.created DESC,l.id DESC LIMIT 200',owner)).map(crmRow);}
 const app=http.createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -252,6 +266,40 @@ const app=http.createServer(async(req,res)=>{
       const row=await query('SELECT draft,published FROM portfolios WHERE owner=?',u.id);
       if(row&&[row.draft,row.published].filter(Boolean).some(value=>imageIds(JSON.parse(value)).includes(id)))fail(409,'Сначала удалите обложку из черновика и опубликованного сайта');
       await run('DELETE FROM portfolio_images WHERE id=? AND owner=?',id,u.id);await removeFolder(id);return json(res,{ok:true});
+    }
+    if(p==='/api/crm'&&['GET','POST'].includes(m)){
+      const u=await user(req);
+      if(m==='GET')return json(res,await crmList(u.id));
+      unlock=lock(u.id);
+      if(Number((await query('SELECT COUNT(*) n FROM portfolio_leads WHERE owner=?',u.id)).n)>=200)fail(409,'Достигнут лимит заявок');
+      const fields=crmFields(await input(req)),id=randomUUID();
+      await run('INSERT INTO portfolio_leads(id,owner,name,contact,message,deal_title,stage,currency,amount_minor,paid_minor,deadline,notes,created,source) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',id,u.id,...fields,now(),'manual');
+      return json(res,(await crmList(u.id)).find(l=>l.id===id),201);
+    }
+    const crmRoute=/^\/api\/crm\/([a-f0-9-]{36})(?:\/(convert))?$/.exec(p);
+    if(crmRoute&&['PATCH','POST','DELETE'].includes(m)){
+      const u=await user(req);unlock=lock(u.id);
+      const [,id,convert]=crmRoute,l=await query('SELECT * FROM portfolio_leads WHERE id=? AND owner=?',id,u.id);
+      if(!l)fail(404,'Заявка не найдена');
+      if(convert&&m==='POST'){
+        const existing=l.project_id&&await query('SELECT id FROM projects WHERE id=? AND owner=?',l.project_id,u.id);
+        if(existing)return json(res,{project_id:existing.id});
+        if(l.stage==='lost'||l.stage==='done')fail(409,'Сначала верните заявку в работу');
+        if(Number((await query('SELECT COUNT(*) n FROM projects WHERE owner=?',u.id)).n)>=100)fail(409,'Достигнут лимит проектов');
+        const b=await input(req),title=text(b.title,160),pid=randomUUID();
+        await transaction([
+          ['INSERT INTO projects(id,owner,title,client,created) VALUES(?,?,?,?,?)',pid,u.id,title,l.name,now()],
+          ["UPDATE portfolio_leads SET project_id=?,stage='active',deal_title=? WHERE id=? AND owner=?",pid,title,id,u.id]
+        ]);
+        return json(res,{project_id:pid},201);
+      }
+      if(!convert&&m==='PATCH'){
+        const fields=crmFields(await input(req));
+        await run('UPDATE portfolio_leads SET name=?,contact=?,message=?,deal_title=?,stage=?,currency=?,amount_minor=?,paid_minor=?,deadline=?,notes=? WHERE id=? AND owner=?',...fields,id,u.id);
+        return json(res,(await crmList(u.id)).find(x=>x.id===id));
+      }
+      if(!convert&&m==='DELETE'){await run('DELETE FROM portfolio_leads WHERE id=? AND owner=?',id,u.id);return json(res,{ok:true});}
+      fail(405,'Метод не поддерживается');
     }
     if(p==='/api/portfolio/leads'&&m==='GET'){const u=await user(req);return json(res,await all('SELECT id,name,contact,message,created FROM portfolio_leads WHERE owner=? ORDER BY created DESC LIMIT 200',u.id));}
     const leadRoute=/^\/api\/portfolio\/leads\/([a-f0-9-]{36})$/.exec(p);
