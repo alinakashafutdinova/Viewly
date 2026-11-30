@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, readFile, stat } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, stat, readdir } from 'node:fs/promises';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import net from 'node:net';
@@ -14,7 +14,7 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
   const sock=net.createServer();sock.listen(0,'127.0.0.1');await once(sock,'listening');
   const port=sock.address().port;await new Promise(r=>sock.close(r));
   const python=process.env.PYTHON||path.resolve('.venv/bin/python');
-  const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',VIEWLY_DATA:dir,NODE_ENV:'test',PYTHON:python,VIEWLY_QUOTA_BYTES:'1048576',VIEWLY_TRIALS:'1'},stdio:'inherit'});
+  const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',VIEWLY_DATA:dir,NODE_ENV:'test',PYTHON:python,VIEWLY_QUOTA_BYTES:'1048576',VIEWLY_TRIALS:'1',VIEWLY_MAIL_MODE:'spool',VIEWLY_ORIGIN:'http://127.0.0.1:'+port},stdio:'inherit'});
   const origin='http://127.0.0.1:'+port;
   const call=(p,method='GET',data,headers={})=>fetch(origin+p,{method,headers:{...(data!==undefined?{'Content-Type':'application/json'}:{}),...headers},...(data!==undefined?{body:JSON.stringify(data)}:{})});
   const status=async(p,expected,method='GET',data,headers={})=>{const r=await call(p,method,data,headers);assert.equal(r.status,expected,p+': '+(r.status!==expected?await r.text():''));return r;};
@@ -24,7 +24,20 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     assert.ok(ready,'server ready');
     const register=async(email)=>{const r=await status('/api/register',200,'POST',{email,password:'Strong-pass-123'});return {Cookie:r.headers.get('set-cookie').split(';')[0]};};
     const email=randomUUID()+'@example.test';
-    const owner=await register(email),other=await register(randomUUID()+'@example.test');
+    const otherEmail=randomUUID()+'@example.test',owner=await register(email),other=await register(otherEmail);
+    const outbox=path.join(dir,'mail-outbox');
+    async function mailToken(to,kind){const messages=await Promise.all((await readdir(outbox)).map(async name=>JSON.parse(await readFile(path.join(outbox,name),'utf8'))));const found=messages.filter(m=>m.to===to&&m.kind===kind);assert.ok(found.length);return new URLSearchParams(new URL(found.at(-1).link).hash.slice(1)).get(kind);}
+    assert.equal((await(await status('/api/auth/capabilities',200)).json()).email,true);
+    assert.equal((await(await status('/api/billing',200,'GET',undefined,other)).json()).trialAvailable,false);
+    await status('/api/account/verify/request',401,'POST');
+    await status('/api/account/verify/request',200,'POST',undefined,owner);
+    const verifyToken=await mailToken(email,'verify');
+    await status('/api/auth/reset',400,'POST',{token:verifyToken,password:'Reset-password-123'});
+    await status('/api/auth/verify',200,'POST',{token:verifyToken});
+    await status('/api/auth/verify',400,'POST',{token:verifyToken});
+    assert.ok((await(await status('/api/me',200,'GET',undefined,owner)).json()).verified_at);
+    await status('/api/account/verify/request',200,'POST',undefined,other);
+    await status('/api/auth/verify',200,'POST',{token:await mailToken(otherEmail,'verify')});
     await status('/api/login',401,'POST',{email,password:'Wrong-password-123'});
     await status('/api/projects',401);
     await status('/api/projects',403,'POST',{title:'x',client:'x'},{...owner,Origin:'https://other.invalid'});
@@ -359,7 +372,17 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     await status('/api/login',401,'POST',{email,password:'Strong-pass-123'});
     const newLogin=await status('/api/login',200,'POST',{email,password:'Changed-password-123'});
     await status('/api/me',200,'GET',undefined,{Cookie:newLogin.headers.get('set-cookie').split(';')[0]});
-    await status('/api/logout',200,'POST',undefined,owner);
+    const unknown=await(await status('/api/auth/recovery',200,'POST',{email:'unknown-'+randomUUID()+'@example.test'})).json();
+    const known=await(await status('/api/auth/recovery',200,'POST',{email})).json();assert.deepEqual(known,unknown);
+    const resetToken=await mailToken(email,'reset');
+    await status('/api/auth/verify',400,'POST',{token:resetToken});
+    await status('/api/auth/reset',400,'POST',{token:resetToken,password:'short'});
+    await status('/api/auth/reset',200,'POST',{token:resetToken,password:'Recovered-password-123'});
+    await status('/api/auth/reset',400,'POST',{token:resetToken,password:'Other-password-123'});
+    await status('/api/me',401,'GET',undefined,{Cookie:newLogin.headers.get('set-cookie').split(';')[0]});
+    await status('/api/login',401,'POST',{email,password:'Changed-password-123'});
+    const recovered=await status('/api/login',200,'POST',{email,password:'Recovered-password-123'});
+    await status('/api/logout',200,'POST',undefined,{Cookie:recovered.headers.get('set-cookie').split(';')[0]});
     await status('/api/me',401,'GET',undefined,owner);
   }finally{if(child.exitCode===null&&child.signalCode===null){const exited=once(child,'exit');child.kill();await exited.catch(()=>{});}await rm(dir,{recursive:true,force:true});}
 });

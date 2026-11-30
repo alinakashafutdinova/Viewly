@@ -1,6 +1,6 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, mkdir } from 'node:fs/promises';
+import { mkdtemp, rm, mkdir, readdir, readFile } from 'node:fs/promises';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import net from 'node:net';
@@ -10,7 +10,7 @@ import os from 'node:os';
 const dir=await mkdtemp(path.join(os.tmpdir(),'viewly-browser-'));
 const sock=net.createServer();sock.listen(0,'127.0.0.1');await once(sock,'listening');const port=sock.address().port;await new Promise(r=>sock.close(r));
 const origin='http://127.0.0.1:'+port,python=process.env.PYTHON||path.resolve('.venv/bin/python');
-const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,DATABASE_URL:'',VIEWLY_DATA:dir,NODE_ENV:'test',HOST:'127.0.0.1',PORT:String(port),PYTHON:python},stdio:'inherit'});
+const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,DATABASE_URL:'',VIEWLY_DATA:dir,NODE_ENV:'test',HOST:'127.0.0.1',PORT:String(port),PYTHON:python,VIEWLY_MAIL_MODE:'spool',VIEWLY_ORIGIN:origin},stdio:'inherit'});
 let browser;
 try{
   let ready=false;for(let i=0;i<100;i++){try{ready=(await fetch(origin+'/api/health')).ok;if(ready)break;}catch{}await new Promise(r=>setTimeout(r,100));}assert.ok(ready);
@@ -36,6 +36,10 @@ try{
   await page.locator('#authForm input[name=email]').fill('browser@example.test');
   await page.locator('#authForm input[name=password]').fill('Browser-password-123');
   await page.locator('#authSubmit').click();await page.locator('#dashboard').waitFor({state:'visible'});
+  await page.locator('#verifyBannerSend').click();await page.locator('#notice').filter({hasText:'Письмо подтверждения отправлено'}).waitFor();
+  const outbox=path.join(dir,'mail-outbox');const mail=JSON.parse(await readFile(path.join(outbox,(await readdir(outbox))[0]),'utf8'));
+  const confirmPage=await owner.newPage();await confirmPage.goto(mail.link);await confirmPage.locator('#confirmEmailLink').click();await confirmPage.locator('#recoveryResult').filter({hasText:'Почта подтверждена'}).waitFor();await confirmPage.close();
+  await page.reload();await page.locator('#dashboard').waitFor();assert.equal(await page.locator('#verifyBanner').isVisible(),false);
   await page.locator('#projectOnboarding').waitFor();
   assert.equal(await page.locator('#workspaceHome').getAttribute('aria-current'),'page');
   await page.locator('#newButton').click();await page.locator('#projectForm input[name=title]').fill('Брендинг');await page.locator('#projectForm input[name=client]').fill('Клиент');await page.locator('#projectForm button[type=submit]').click();
