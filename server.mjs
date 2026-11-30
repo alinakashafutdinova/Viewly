@@ -3,6 +3,7 @@ import { openDatabase } from './db.mjs';
 import { plans,effectivePlan } from './plans.mjs';
 import {createMailer,validMailbox} from './mail.mjs';
 import {marketHandler} from './market.mjs';
+import {normalizeSettings,readSettings,filterKey,eventStatement} from './notifications.mjs';
 import {localizeHtml,translate} from './i18n.mjs';
 import { normalizePortfolio, normalizeLead, publicPage, imageIds } from './portfolio.mjs';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash, createHmac } from 'node:crypto';
@@ -184,7 +185,8 @@ async function shared(req,unlockOnly=false){
 async function logActivity(projectId,kind,fileName='',unread=false){
   // Activity is informational, not a financial or security audit log.
   try{
-    await run('INSERT INTO activity(id,project_id,kind,file_name,created,unread) VALUES(?,?,?,?,?,?)',randomUUID(),projectId,kind,fileName,now(),Number(unread));
+    const activityId=randomUUID();await run('INSERT INTO activity(id,project_id,kind,file_name,created,unread) VALUES(?,?,?,?,?,?)',activityId,projectId,kind,fileName,now(),Number(unread));
+    if(unread&&['shared_comment','shared_approved','shared_changes'].includes(kind)){const project=await query('SELECT owner FROM projects WHERE id=?',projectId);if(project)await run(...eventStatement(project.owner,kind,activityId));}
     const old=await all('SELECT id FROM activity WHERE project_id=? ORDER BY created DESC,id DESC LIMIT 100 OFFSET 500',projectId);
     for(const row of old)await run('DELETE FROM activity WHERE id=? AND project_id=?',row.id,projectId);
   }catch(e){console.error('Activity write failed:',e.code||e.message);}
@@ -309,7 +311,7 @@ const app=http.createServer(async(req,res)=>{
         const latest=await query('SELECT published FROM portfolios WHERE owner=? AND slug=?',row.owner,slug);
         if(!latest?.published||!JSON.parse(latest.published).acceptLeads)fail(404,'Приём заявок отключён');
         if(Number((await query('SELECT COUNT(*) n FROM portfolio_leads WHERE owner=?',row.owner)).n)>=(await entitlement(row.owner)).leads)fail(429,'Приём заявок временно приостановлен');
-        await run('INSERT INTO portfolio_leads(id,owner,name,contact,message,created) VALUES(?,?,?,?,?,?)',randomUUID(),row.owner,b.name,b.contact,b.message,now());
+        const leadId=randomUUID();await transaction([['INSERT INTO portfolio_leads(id,owner,name,contact,message,created) VALUES(?,?,?,?,?,?)',leadId,row.owner,b.name,b.contact,b.message,now()],eventStatement(row.owner,'lead',leadId)]);
         return json(res,{ok:true},201);
       }
       if(!imageId&&!lead&&m==='GET'){const html=publicPage(profile,{caseKey:caseKey||null});res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html);}
@@ -506,6 +508,21 @@ const app=http.createServer(async(req,res)=>{
       res.setHeader('Set-Cookie','viewly=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+(secure?'; Secure':''));return json(res,{ok:true});
     }
     if(m==='GET'&&p==='/api/me'){const u=await user(req);const plan=await entitlement(u.id);return json(res,{...u,usedBytes:await usage(u.id),quotaBytes:plan.storageBytes,plan,isAdmin:await isAdmin(u.id)});}
+    if(p==='/api/account/notifications'&&['GET','PUT'].includes(m)){
+      const u=await user(req);
+      if(m==='GET')return json(res,readSettings(await query('SELECT settings FROM notification_prefs WHERE owner=?',u.id)));
+      unlock=lock(u.id);const b=normalizeSettings(await input(req)),old=await query('SELECT settings,since_at FROM notification_prefs WHERE owner=?',u.id);
+      const since=old&&filterKey(readSettings(old))===filterKey(b)?Number(old.since_at):now();
+      if(old)await run('UPDATE notification_prefs SET settings=?,since_at=? WHERE owner=?',JSON.stringify(b),since,u.id);
+      else await run('INSERT INTO notification_prefs(owner,settings,since_at) VALUES(?,?,?)',u.id,JSON.stringify(b),since);
+      return json(res,b);
+    }
+    if(p==='/api/notifications'&&m==='GET'){
+      const u=await user(req);const rows=await all('SELECT id,kind,ref,quantity,created,seen FROM notification_events WHERE owner=? ORDER BY created DESC,id DESC LIMIT 100',u.id);
+      const count=await query('SELECT COUNT(*) n FROM notification_events WHERE owner=? AND seen=0',u.id);
+      return json(res,{items:rows.map(r=>({...r,quantity:Number(r.quantity),created:Number(r.created),seen:!!Number(r.seen)})),unread:Number(count.n)});
+    }
+    if(p==='/api/notifications/read'&&m==='POST'){const u=await user(req);await run('UPDATE notification_events SET seen=1 WHERE owner=?',u.id);return json(res,{ok:true});}
     if(p==='/api/account/telegram'&&['GET','POST','DELETE'].includes(m)){
       const u=await user(req),bot=process.env.VIEWLY_TELEGRAM_BOT||'',enabled=/^[A-Za-z0-9_]{5,32}$/.test(bot)&&bot.toLowerCase().endsWith('bot');
       if(m==='GET')return json(res,{enabled,linked:!!await query('SELECT owner FROM telegram_links WHERE owner=?',u.id)});
