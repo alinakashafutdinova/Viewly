@@ -11,7 +11,7 @@
   "type": "module",
   "main": "main.mjs",
   "scripts": {
-    "prepare": "node icon.mjs && node configure.mjs",
+    "prepare": "install-electron && node icon.mjs && node configure.mjs",
     "start": "electron .",
     "test": "node --test policy.test.mjs",
     "dist": "node icon.mjs && node configure.mjs && electron-builder --publish never",
