@@ -117,5 +117,24 @@ try{
   await page.locator('#unpublish').click();await page.locator('#acceptConfirm').click();
   await page.locator('#portfolioLink').waitFor({state:'hidden'});
   assert.equal((await pub.goto(origin+'/p/browser-studio')).status(),404);
+  await page.locator('#crmButton').click();await page.locator('#crm').waitFor();
+  await page.locator('.crm-deal').filter({hasText:'Visitor'}).waitFor();
+  await page.locator('#crmNew').click();
+  await page.locator('#crmForm input[name=name]').fill('Manual client');
+  await page.locator('#crmForm input[name=deal_title]').fill('Website order');
+  await page.locator('#crmForm input[name=amount]').fill('25000');
+  await page.locator('#crmForm input[name=paid]').fill('5000');
+  await page.locator('#crmForm select[name=stage]').selectOption('proposal');
+  await page.locator('#crmForm input[name=deadline]').fill('2020-01-01');
+  await page.locator('#crmForm button[type=submit]').click();
+  const deal=page.locator('.crm-deal').filter({hasText:'Website order'});
+  await deal.waitFor();await page.locator('#crmDeadline').selectOption('overdue');await deal.waitFor();
+  assert.equal(await page.locator('.crm-deal').count(),1);
+  await page.locator('#crmDeadline').selectOption('all');
+  await deal.getByRole('button',{name:'Создать проект',exact:true}).click();
+  await page.locator('#acceptConfirm').click();
+  await deal.getByText('Проект создан',{exact:true}).waitFor();
+  await page.locator('#crmBack').click();
+  await page.locator('.project h3').filter({hasText:'Website order'}).waitFor();
   assert.deepEqual(errors,[]);console.log('Browser smoke passed: landing, theme, auth, project, search, PDF upload, viewer, link, mobile, release, revoke');
 }finally{await browser?.close();if(child.exitCode===null&&child.signalCode===null){const exited=once(child,'exit');child.kill();await exited;}await rm(dir,{recursive:true,force:true});}
