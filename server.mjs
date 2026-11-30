@@ -499,7 +499,7 @@ const app=http.createServer(async(req,res)=>{
     if(p==='/api/support'&&['GET','POST'].includes(m)){
       const u=await user(req);
       if(m==='GET')return json(res,await supportList(u.id));
-      unlock=lock(u.id);limit('support:'+u.id,10,3600000);
+      unlock=lock(u.id);limit('support-create:'+u.id,10,3600000);
       if(Number((await query('SELECT COUNT(*) n FROM support_tickets WHERE owner=?',u.id)).n)>=20)fail(409,'Достигнут лимит обращений');
       const b=await input(req),subject=text(b.subject,160),message=text(b.message,2000),id=randomUUID(),created=now();
       await transaction([['INSERT INTO support_tickets(id,owner,subject,status,created,updated) VALUES(?,?,?,?,?,?)',id,u.id,subject,'open',created,created],['INSERT INTO support_messages(id,ticket_id,actor,message,created) VALUES(?,?,?,?,?)',randomUUID(),id,'user',message,created]]);
