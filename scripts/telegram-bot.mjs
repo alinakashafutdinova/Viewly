@@ -1,5 +1,6 @@
 // Run exactly one worker. No token, chat content or private order details are logged.
 import {openDatabase} from '../db.mjs';
+import {readSettings,allowTelegram} from '../notifications.mjs';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -18,7 +19,7 @@ async function tg(method,body,timeout=15000){
  const result=await response.json();if(!response.ok||!result.ok)throw Object.assign(Error('Telegram API request failed'),{code:Number(result.error_code||response.status),retry:Math.min(60,Number(result.parameters?.retry_after)||0)});return result.result;
 }
 const send=(chat,text)=>tg('sendMessage',{chat_id:chat,text,link_preview_options:{is_disabled:true}});
-const labels={offer:['Новый отклик на заказ','New offer on your order'],assigned:['Вы выбраны исполнителем','You were selected for an order'],complete:['Заказ завершён','Order completed'],review:['Новый отзыв','New review'],message:['Новое сообщение по заказу','New order message'],invited:['Вас пригласили в заказ','You were invited to an order']};
+const labels={offer:['Новый отклик на заказ','New offer on your order'],assigned:['Вы выбраны исполнителем','You were selected for an order'],complete:['Заказ завершён','Order completed'],review:['Новый отзыв','New review'],message:['Новое сообщение по заказу','New order message'],invited:['Вас пригласили в заказ','You were invited to an order'],lead:['Новая заявка из портфолио','New portfolio enquiry'],shared_comment:['Новое замечание к работе','New feedback on your work'],shared_approved:['Работа согласована','Work approved'],shared_changes:['Запрошены правки','Changes requested'],deadline:['Приближается срок заказа','Order deadline approaching'],match:['Новый подходящий заказ','New matching order'],digest:['Ежедневная подборка заказов','Daily order digest']};
 async function update(u){
  const m=u.message;if(!m||m.chat?.type!=='private'||!m.from||m.from.id!==m.chat.id||typeof m.text!=='string')return;
  const chat=String(m.chat.id);if(!/^\d{1,20}$/.test(chat))return;
@@ -36,13 +37,25 @@ async function update(u){
  await send(chat,linked?.owner===pair.owner?'Viewly подключён. / Viewly connected. /stop — отключить.':'Ссылка недоступна. / Link unavailable.');
 }
 async function deliver(){
- const rows=await db.all('SELECT n.id,n.kind,l.chat_id,l.lang FROM market_notices n JOIN telegram_links l ON l.owner=n.owner LEFT JOIN telegram_sent s ON s.notice_id=n.id WHERE s.notice_id IS NULL AND n.created>=l.created AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=n.owner) ORDER BY n.created,n.id LIMIT 30');
- for(const n of rows){if(!running)return;const pair=await db.query('SELECT chat_id FROM telegram_links WHERE chat_id=?',n.chat_id);if(!pair)continue;
-  try{const label=(labels[n.kind]||['Новое событие','New activity'])[n.lang==='en'?1:0];await send(n.chat_id,'Viewly · '+label+'\n'+origin.origin+'/?lang='+(n.lang==='en'?'en':'ru'));await db.run('INSERT INTO telegram_sent(notice_id,created) VALUES(?,?)',n.id,Date.now());}
-  catch(e){if(e.code===403){await db.run('DELETE FROM telegram_links WHERE chat_id=?',n.chat_id);continue;}if(e.retry)await delay(e.retry*1000);break;}
+ const cutoff=Date.now()-48*3600000;
+ const legacy=await db.all('SELECT n.id,n.owner,n.kind,n.created,1 AS quantity,l.chat_id,l.lang,l.created AS linked_at FROM market_notices n JOIN telegram_links l ON l.owner=n.owner LEFT JOIN telegram_sent s ON s.notice_id=n.id WHERE s.notice_id IS NULL AND n.created>=l.created AND n.created>=? AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=n.owner) ORDER BY n.created,n.id LIMIT 30',cutoff);
+ const extra=await db.all('SELECT n.id,n.owner,n.kind,n.ref,n.created,n.quantity,l.chat_id,l.lang,l.created AS linked_at FROM notification_events n JOIN telegram_links l ON l.owner=n.owner WHERE n.telegram_done=0 AND n.created>=l.created AND n.created>=? AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=n.owner) ORDER BY n.created,n.id LIMIT 30',cutoff);
+ for(const n of [...legacy.map(x=>({...x,legacy:true})),...extra].sort((a,b)=>Number(a.created)-Number(b.created)).slice(0,30)){
+  if(!running)return;
+  // Recheck identity, not merely chat_id: a disconnected chat may now belong to another account.
+  const link=await db.query('SELECT l.owner,l.chat_id,l.created,l.lang FROM telegram_links l WHERE l.owner=? AND l.chat_id=? AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=l.owner)',n.owner,n.chat_id);
+  if(!link||Number(link.created)!==Number(n.linked_at))continue;
+  const row=await db.query('SELECT settings,since_at FROM notification_prefs WHERE owner=?',n.owner),prefs=readSettings(row);
+  const mark=()=>n.legacy?db.run('INSERT INTO telegram_sent(notice_id,created) VALUES(?,?)',n.id,Date.now()):db.run('UPDATE notification_events SET telegram_done=1 WHERE id=? AND owner=?',n.id,n.owner);
+  if(!allowTelegram(prefs,n.kind)||['match','digest'].includes(n.kind)&&Number(n.created)<Number(row?.since_at||0)){await mark();continue;}
+  if(['match','deadline'].includes(n.kind)){const order=await db.query('SELECT o.status,o.owner,o.worker FROM market_orders o WHERE o.id=? AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=o.owner OR b.owner=o.worker)',n.ref);
+    if(!order||n.kind==='match'&&order.status!=='open'||n.kind==='deadline'&&(order.status!=='active'||![order.owner,order.worker].includes(n.owner))){await mark();continue;}}
+  try{const label=(labels[n.kind]||['Новое событие','New activity'])[link.lang==='en'?1:0];await send(link.chat_id,'Viewly · '+label+(n.kind==='digest'?': '+Number(n.quantity):'')+'\n'+origin.origin+'/?lang='+(link.lang==='en'?'en':'ru'));await mark();}
+  catch(e){if(e.code===403){await db.run('DELETE FROM telegram_links WHERE owner=? AND chat_id=? AND created=?',n.owner,n.chat_id,n.linked_at);continue;}if(e.retry)await delay(e.retry*1000);break;}
   await delay(100);
  }
 }
+
 try{
  const me=await tg('getMe',{});if(me.username?.toLowerCase()!==username.toLowerCase())throw Error('Bot username does not match token');
  console.log('Viewly Telegram worker started');
