@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { openDatabase } from './db.mjs';
+import { plans,effectivePlan } from './plans.mjs';
 import { normalizePortfolio, normalizeLead, publicPage, imageIds } from './portfolio.mjs';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash, createHmac } from 'node:crypto';
 import { mkdir, writeFile, readdir, rm, stat } from 'node:fs/promises';
@@ -18,8 +19,10 @@ const now=()=>Date.now();
 const token=()=>randomBytes(32).toString('base64url');
 const hash=t=>createHash('sha256').update(t).digest('hex');
 const MAX=20*1024*1024;
-const QUOTA=Number(process.env.VIEWLY_QUOTA_BYTES||100*1024*1024);
-if(!Number.isSafeInteger(QUOTA)||QUOTA<1)throw Error('Invalid VIEWLY_QUOTA_BYTES');
+const QUOTA=process.env.VIEWLY_QUOTA_BYTES===undefined?Infinity:Number(process.env.VIEWLY_QUOTA_BYTES);
+if(process.env.VIEWLY_QUOTA_BYTES!==undefined&&(!Number.isSafeInteger(QUOTA)||QUOTA<1))throw Error('Invalid VIEWLY_QUOTA_BYTES');
+async function entitlement(owner){return effectivePlan(await query('SELECT plan,expires FROM subscriptions WHERE owner=?',owner),now(),QUOTA);}
+async function billing(owner){const plan=await entitlement(owner),request=await query('SELECT plan,created FROM plan_requests WHERE owner=?',owner);const projectCount=Number((await query('SELECT COUNT(*) n FROM projects WHERE owner=?',owner)).n),leadCount=Number((await query('SELECT COUNT(*) n FROM portfolio_leads WHERE owner=?',owner)).n);return {plan,request:request?{...request,created:Number(request.created)}:null,usage:{projects:projectCount,leads:leadCount,storageBytes:await usage(owner)},plans:Object.values(plans),billingMode:'manual'};}
 const busyOwners=new Set();
 function lock(owner){if(busyOwners.has(owner))fail(409,'Другая операция с проектом ещё выполняется');busyOwners.add(owner);return ()=>busyOwners.delete(owner);}
 async function usage(owner){const r=await query('SELECT COALESCE(SUM(files.stored_bytes),0) n FROM files JOIN projects ON projects.id=files.project WHERE projects.owner=?',owner);const images=await query('SELECT COALESCE(SUM(bytes),0) n FROM portfolio_images WHERE owner=?',owner);return Number(r.n)+Number(images.n);}
@@ -229,7 +232,7 @@ const app=http.createServer(async(req,res)=>{
         unlock=lock(row.owner);
         const latest=await query('SELECT published FROM portfolios WHERE owner=? AND slug=?',row.owner,slug);
         if(!latest?.published||!JSON.parse(latest.published).acceptLeads)fail(404,'Приём заявок отключён');
-        if(Number((await query('SELECT COUNT(*) n FROM portfolio_leads WHERE owner=?',row.owner)).n)>=200)fail(429,'Приём заявок временно приостановлен');
+        if(Number((await query('SELECT COUNT(*) n FROM portfolio_leads WHERE owner=?',row.owner)).n)>=(await entitlement(row.owner)).leads)fail(429,'Приём заявок временно приостановлен');
         await run('INSERT INTO portfolio_leads(id,owner,name,contact,message,created) VALUES(?,?,?,?,?,?)',randomUUID(),row.owner,b.name,b.contact,b.message,now());
         return json(res,{ok:true},201);
       }
@@ -266,7 +269,7 @@ const app=http.createServer(async(req,res)=>{
         try{await execute(process.env.PYTHON||path.join(root,'.venv','bin','python'),[path.join(root,'portfolio-image.py'),dir],{timeout:20000,maxBuffer:16384});}catch{fail(422,'Выберите статичное изображение PNG, JPEG или WebP');}
         await rm(path.join(dir,'source'),{force:true});
         const size=(await stat(path.join(dir,'cover.jpg'))).size;
-        if(await usage(u.id)+size>QUOTA)fail(413,'Недостаточно места в хранилище');
+        if(await usage(u.id)+size>(await entitlement(u.id)).storageBytes)fail(413,'Недостаточно места в хранилище');
         await run('INSERT INTO portfolio_images(id,owner,bytes,created) VALUES(?,?,?,?)',id,u.id,size,now());return json(res,{id,bytes:size},201);
       }catch(e){await removeFolder(id);throw e;}finally{rendering--;}
     }
@@ -313,7 +316,7 @@ const app=http.createServer(async(req,res)=>{
       const u=await user(req);
       if(m==='GET')return json(res,await crmList(u.id));
       unlock=lock(u.id);
-      if(Number((await query('SELECT COUNT(*) n FROM portfolio_leads WHERE owner=?',u.id)).n)>=200)fail(409,'Достигнут лимит заявок');
+      if(Number((await query('SELECT COUNT(*) n FROM portfolio_leads WHERE owner=?',u.id)).n)>=(await entitlement(u.id)).leads)fail(409,'Достигнут лимит заявок');
       const fields=crmFields(await input(req)),id=randomUUID();
       await run('INSERT INTO portfolio_leads(id,owner,name,contact,message,deal_title,stage,currency,amount_minor,paid_minor,deadline,notes,created,source) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',id,u.id,...fields,now(),'manual');
       return json(res,(await crmList(u.id)).find(l=>l.id===id),201);
@@ -327,7 +330,7 @@ const app=http.createServer(async(req,res)=>{
         const existing=l.project_id&&await query('SELECT id FROM projects WHERE id=? AND owner=?',l.project_id,u.id);
         if(existing)return json(res,{project_id:existing.id});
         if(l.stage==='lost'||l.stage==='done')fail(409,'Сначала верните заявку в работу');
-        if(Number((await query('SELECT COUNT(*) n FROM projects WHERE owner=?',u.id)).n)>=100)fail(409,'Достигнут лимит проектов');
+        if(Number((await query('SELECT COUNT(*) n FROM projects WHERE owner=?',u.id)).n)>=(await entitlement(u.id)).projects)fail(409,'Достигнут лимит проектов');
         const b=await input(req),title=text(b.title,160),pid=randomUUID();
         await transaction([
           ['INSERT INTO projects(id,owner,title,client,created) VALUES(?,?,?,?,?)',pid,u.id,title,l.name,now()],
@@ -370,7 +373,18 @@ const app=http.createServer(async(req,res)=>{
       res.setHeader('Set-Cookie','viewly=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+(secure?'; Secure':''));
       return json(res,{ok:true});
     }
-    if(m==='GET'&&p==='/api/me'){const u=await user(req);return json(res,{...u,usedBytes:await usage(u.id),quotaBytes:QUOTA});}
+    if(m==='GET'&&p==='/api/me'){const u=await user(req);const plan=await entitlement(u.id);return json(res,{...u,usedBytes:await usage(u.id),quotaBytes:plan.storageBytes,plan});}
+    if(m==='GET'&&p==='/api/plans')return json(res,Object.values(plans));
+    if(p==='/api/billing'&&m==='GET'){const u=await user(req);return json(res,await billing(u.id));}
+    if(p==='/api/billing/request'&&['POST','DELETE'].includes(m)){
+      const u=await user(req);unlock=lock(u.id);
+      if(m==='DELETE'){await run('DELETE FROM plan_requests WHERE owner=?',u.id);return json(res,{ok:true});}
+      const b=await input(req);
+      if(!['pro','business'].includes(b.plan))fail(400,'Выберите платный тариф');
+      limit('billing:'+u.id,10,3600000);
+      await transaction([['DELETE FROM plan_requests WHERE owner=?',u.id],['INSERT INTO plan_requests(owner,plan,created) VALUES(?,?,?)',u.id,b.plan,now()]]);
+      return json(res,await billing(u.id),201);
+    }
     if(p==='/api/activity'&&m==='GET'){
       const u=await user(req),id=url.searchParams.get('project');
       if(id)await owned(req,id);
@@ -388,7 +402,7 @@ const app=http.createServer(async(req,res)=>{
       if(m==='POST'){
         unlock=lock(u.id);
         const b=await input(req),id=randomUUID(),title=text(b.title),client=text(b.client);
-        if((await query('SELECT count(*) n FROM projects WHERE owner=?',u.id)).n>=100)fail(409,'Достигнут лимит проектов');
+        if(Number((await query('SELECT count(*) n FROM projects WHERE owner=?',u.id)).n)>=(await entitlement(u.id)).projects)fail(409,'Достигнут лимит проектов');
         await run('INSERT INTO projects(id,owner,title,client,created) VALUES(?,?,?,?,?)',id,u.id,title,client,now());
         return json(res,await project(await owned(req,id)),201);
       }
@@ -436,7 +450,7 @@ const app=http.createServer(async(req,res)=>{
         await logActivity(proj.id,b.released?'released':'locked');return json(res,{ok:true});
       }
       if(rendering>=2)fail(503,'Обработка занята. Повторите позже.');
-      if((await query('SELECT count(*) n FROM files WHERE project=?',proj.id)).n>=20)fail(409,'Максимум 20 файлов');
+      if(Number((await query('SELECT count(*) n FROM files WHERE project=?',proj.id)).n)>=(await entitlement(proj.owner)).filesPerProject)fail(409,'Достигнут лимит файлов тарифа');
       let name;try{name=text(decodeURIComponent(String(req.headers['x-file-name']||'')),200);}catch(e){if(e.status)throw e;fail(400,'Некорректное имя файла');}
       if(/[\x00-\x1f\/\\]/.test(name))fail(400,'Недопустимое имя файла');
       const settings=uploadOptions(req,proj,name);
@@ -453,7 +467,7 @@ const app=http.createServer(async(req,res)=>{
       rendering++;
       try{
         const bytes=await body(req,MAX);if(!bytes.length)fail(400,'Пустой файл');
-        if(await usage(proj.owner)+bytes.length>QUOTA)fail(413,'Недостаточно места в хранилище');
+        if(await usage(proj.owner)+bytes.length>(await entitlement(proj.owner)).storageBytes)fail(413,'Недостаточно места в хранилище');
         await mkdir(dir,{mode:0o700});
         await writeFile(path.join(dir,'original'),bytes,{mode:0o600});
         let pages;
@@ -464,9 +478,9 @@ const app=http.createServer(async(req,res)=>{
           if(!Array.from({length:pages},(_,i)=>String(i+1)+'.jpg').every(n=>rendered.includes(n)))throw Error('Missing pages');
         }catch{fail(422,'Не удалось обработать файл: формат, ограничения документа или ошибка конвертера.');}
         if(!Number.isInteger(pages)||pages<1||pages>30)fail(422,'Некорректное количество страниц');
-        if((await query('SELECT count(*) n FROM files WHERE project=?',proj.id)).n>=20)fail(409,'Максимум 20 файлов');
+        if(Number((await query('SELECT count(*) n FROM files WHERE project=?',proj.id)).n)>=(await entitlement(proj.owner)).filesPerProject)fail(409,'Достигнут лимит файлов тарифа');
         let stored=0;for(const entry of await readdir(dir))stored+=(await stat(path.join(dir,entry))).size;
-        if(await usage(proj.owner)+stored>QUOTA)fail(413,'Недостаточно места для оригинала и превью');
+        if(await usage(proj.owner)+stored>(await entitlement(proj.owner)).storageBytes)fail(413,'Недостаточно места для оригинала и превью');
         await run('UPDATE projects SET released=0 WHERE id=?',proj.id);
         await run('INSERT INTO files(id,project,name,pages,bytes,stored_bytes,version_group,version_no) VALUES(?,?,?,?,?,?,?,?)',id,proj.id,name,pages,bytes.length,stored,group,version);
         await logActivity(proj.id,version>1?'version_added':'file_added',name);

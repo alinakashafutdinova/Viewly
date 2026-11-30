@@ -21,7 +21,10 @@ CREATE TABLE IF NOT EXISTS portfolios(owner CHAR(36) PRIMARY KEY, slug VARCHAR(4
 CREATE TABLE IF NOT EXISTS portfolio_images(id CHAR(36) PRIMARY KEY, owner CHAR(36) NOT NULL, bytes BIGINT NOT NULL, created BIGINT NOT NULL, FOREIGN KEY (owner) REFERENCES users(id) ON DELETE CASCADE, INDEX portfolio_images_owner(owner));
 CREATE TABLE IF NOT EXISTS portfolio_leads(id CHAR(36) PRIMARY KEY, owner CHAR(36) NOT NULL, name VARCHAR(120) NOT NULL, contact VARCHAR(254) NOT NULL, message VARCHAR(2000) NOT NULL, created BIGINT NOT NULL, FOREIGN KEY (owner) REFERENCES users(id) ON DELETE CASCADE, INDEX portfolio_leads_owner(owner,created));
 CREATE TABLE IF NOT EXISTS crm_payments(id CHAR(36) PRIMARY KEY, deal_id CHAR(36) NOT NULL, amount_minor BIGINT NOT NULL, paid_on CHAR(10) NOT NULL, note VARCHAR(400) NOT NULL, FOREIGN KEY (deal_id) REFERENCES portfolio_leads(id) ON DELETE CASCADE, INDEX crm_payments_deal(deal_id,paid_on));
-CREATE TABLE IF NOT EXISTS crm_expenses(id CHAR(36) PRIMARY KEY, owner CHAR(36) NOT NULL, currency CHAR(3) NOT NULL, amount_minor BIGINT NOT NULL, spent_on CHAR(10) NOT NULL, category VARCHAR(80) NOT NULL, note VARCHAR(400) NOT NULL, FOREIGN KEY (owner) REFERENCES users(id) ON DELETE CASCADE, INDEX crm_expenses_owner(owner,spent_on));`.split(';').filter(x=>x.trim()))await pool.query(ddl);
+CREATE TABLE IF NOT EXISTS crm_expenses(id CHAR(36) PRIMARY KEY, owner CHAR(36) NOT NULL, currency CHAR(3) NOT NULL, amount_minor BIGINT NOT NULL, spent_on CHAR(10) NOT NULL, category VARCHAR(80) NOT NULL, note VARCHAR(400) NOT NULL, FOREIGN KEY (owner) REFERENCES users(id) ON DELETE CASCADE, INDEX crm_expenses_owner(owner,spent_on));
+CREATE TABLE IF NOT EXISTS subscriptions(owner CHAR(36) PRIMARY KEY, plan VARCHAR(16) NOT NULL, expires BIGINT NOT NULL, FOREIGN KEY (owner) REFERENCES users(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS plan_requests(owner CHAR(36) PRIMARY KEY, plan VARCHAR(16) NOT NULL, created BIGINT NOT NULL, FOREIGN KEY (owner) REFERENCES users(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS subscription_events(id CHAR(36) PRIMARY KEY, owner CHAR(36) NOT NULL, plan VARCHAR(16) NOT NULL, expires BIGINT NOT NULL, created BIGINT NOT NULL, FOREIGN KEY (owner) REFERENCES users(id) ON DELETE CASCADE, INDEX subscription_events_owner(owner,created));`.split(';').filter(x=>x.trim()))await pool.query(ddl);
       for(const [table,column,definition] of [
         ['projects','share_password','VARCHAR(200) NULL'],
         ['projects','view_count','BIGINT NOT NULL DEFAULT 0'],
@@ -68,7 +71,11 @@ CREATE INDEX IF NOT EXISTS portfolio_leads_owner ON portfolio_leads(owner,create
 CREATE TABLE IF NOT EXISTS crm_payments(id TEXT PRIMARY KEY, deal_id TEXT NOT NULL REFERENCES portfolio_leads(id) ON DELETE CASCADE, amount_minor INTEGER NOT NULL, paid_on TEXT NOT NULL, note TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS crm_payments_deal ON crm_payments(deal_id,paid_on);
 CREATE TABLE IF NOT EXISTS crm_expenses(id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, currency TEXT NOT NULL, amount_minor INTEGER NOT NULL, spent_on TEXT NOT NULL, category TEXT NOT NULL, note TEXT NOT NULL);
-CREATE INDEX IF NOT EXISTS crm_expenses_owner ON crm_expenses(owner,spent_on);`);
+CREATE INDEX IF NOT EXISTS crm_expenses_owner ON crm_expenses(owner,spent_on);
+CREATE TABLE IF NOT EXISTS subscriptions(owner TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, plan TEXT NOT NULL, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS plan_requests(owner TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, plan TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS subscription_events(id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, plan TEXT NOT NULL, expires INTEGER NOT NULL, created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS subscription_events_owner ON subscription_events(owner,created);`);
   if(!db.prepare('PRAGMA table_info(files)').all().some(c=>c.name==='stored_bytes'))db.exec('ALTER TABLE files ADD COLUMN stored_bytes INTEGER NOT NULL DEFAULT 0');
   for(const [table,column,definition] of [
     ['projects','share_password','TEXT'],
