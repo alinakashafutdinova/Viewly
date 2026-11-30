@@ -168,8 +168,21 @@ function crmFields(b){
   if(deadline&&(!/^\d{4}-\d{2}-\d{2}$/.test(deadline)||!Number.isFinite(Date.parse(deadline))||new Date(deadline).toISOString().slice(0,10)!==deadline))fail(400,'Некорректный срок');
   return [name,contact,message,title,b.stage,b.currency,amount,paid,deadline,notes];
 }
-function crmRow(r){return {...r,amount_minor:Number(r.amount_minor),paid_minor:Number(r.paid_minor),created:Number(r.created),notes:r.notes||''};}
-async function crmList(owner){return (await all('SELECT l.id,l.name,l.contact,l.message,l.deal_title,l.stage,l.currency,l.amount_minor,l.paid_minor,l.deadline,l.notes,l.source,l.created,p.id AS project_id FROM portfolio_leads l LEFT JOIN projects p ON p.id=l.project_id AND p.owner=l.owner WHERE l.owner=? ORDER BY l.created DESC,l.id DESC LIMIT 200',owner)).map(crmRow);}
+function crmRow(r){return {...r,amount_minor:Number(r.amount_minor),paid_minor:Number(r.paid_minor),payment_count:Number(r.payment_count||0),created:Number(r.created),notes:r.notes||''};}
+async function crmList(owner){return (await all('SELECT l.id,l.name,l.contact,l.message,l.deal_title,l.stage,l.currency,l.amount_minor,l.paid_minor,l.deadline,l.notes,l.source,l.created,(SELECT COUNT(*) FROM crm_payments cp WHERE cp.deal_id=l.id) AS payment_count,p.id AS project_id FROM portfolio_leads l LEFT JOIN projects p ON p.id=l.project_id AND p.owner=l.owner WHERE l.owner=? ORDER BY l.created DESC,l.id DESC LIMIT 200',owner)).map(crmRow);}
+function financeDate(v){
+  const d=crmText(v,10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!Number.isFinite(Date.parse(d))||new Date(d).toISOString().slice(0,10)!==d||d<'1900-01-01'||d>'2100-12-31')fail(400,'Некорректная дата операции');
+  return d;
+}
+function financeAmount(v){if(!Number.isSafeInteger(v)||v<=0||v>100000000000)fail(400,'Введите положительную сумму');return v;}
+function financeRows(rows){return rows.map(r=>({...r,amount_minor:Number(r.amount_minor)}));}
+async function financeList(owner){
+  const payments=financeRows(await all('SELECT cp.id,cp.deal_id,cp.amount_minor,cp.paid_on,cp.note,l.currency,l.deal_title,l.name FROM crm_payments cp JOIN portfolio_leads l ON l.id=cp.deal_id WHERE l.owner=? ORDER BY cp.paid_on DESC,cp.id DESC',owner));
+  const expenses=financeRows(await all('SELECT id,currency,amount_minor,spent_on,category,note FROM crm_expenses WHERE owner=? ORDER BY spent_on DESC,id DESC',owner));
+  const opening=await all('SELECT l.currency,SUM(l.paid_minor-COALESCE((SELECT SUM(cp.amount_minor) FROM crm_payments cp WHERE cp.deal_id=l.id),0)) AS amount_minor FROM portfolio_leads l WHERE l.owner=? GROUP BY l.currency',owner);
+  return {payments,expenses,opening:financeRows(opening)};
+}
 const app=http.createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -267,6 +280,35 @@ const app=http.createServer(async(req,res)=>{
       if(row&&[row.draft,row.published].filter(Boolean).some(value=>imageIds(JSON.parse(value)).includes(id)))fail(409,'Сначала удалите обложку из черновика и опубликованного сайта');
       await run('DELETE FROM portfolio_images WHERE id=? AND owner=?',id,u.id);await removeFolder(id);return json(res,{ok:true});
     }
+    if(p==='/api/crm/finance'&&m==='GET'){const u=await user(req);return json(res,await financeList(u.id));}
+    if(p==='/api/crm/expenses'&&m==='POST'){
+      const u=await user(req);unlock=lock(u.id);
+      if(Number((await query('SELECT COUNT(*) n FROM crm_expenses WHERE owner=?',u.id)).n)>=1000)fail(409,'Достигнут лимит расходов');
+      const b=await input(req),amount=financeAmount(b.amount_minor),date=financeDate(b.spent_on),category=text(b.category,80),note=crmText(b.note,400);
+      if(!crmCurrencies.includes(b.currency))fail(400,'Некорректная валюта');
+      const id=randomUUID();await run('INSERT INTO crm_expenses(id,owner,currency,amount_minor,spent_on,category,note) VALUES(?,?,?,?,?,?,?)',id,u.id,b.currency,amount,date,category,note);return json(res,{id},201);
+    }
+    const expenseRoute=/^\/api\/crm\/expenses\/([a-f0-9-]{36})$/.exec(p);
+    if(expenseRoute&&m==='DELETE'){const u=await user(req);unlock=lock(u.id);if(!await query('SELECT id FROM crm_expenses WHERE id=? AND owner=?',expenseRoute[1],u.id))fail(404,'Расход не найден');await run('DELETE FROM crm_expenses WHERE id=? AND owner=?',expenseRoute[1],u.id);return json(res,{ok:true});}
+    const paymentRoute=/^\/api\/crm\/([a-f0-9-]{36})\/payments(?:\/([a-f0-9-]{36}))?$/.exec(p);
+    if(paymentRoute&&['POST','DELETE'].includes(m)){
+      const u=await user(req);unlock=lock(u.id);const [,dealId,paymentId]=paymentRoute;
+      const l=await query('SELECT * FROM portfolio_leads WHERE id=? AND owner=?',dealId,u.id);if(!l)fail(404,'Заявка не найдена');
+      if(m==='POST'&&!paymentId){
+        const b=await input(req),amount=financeAmount(b.amount_minor),date=financeDate(b.paid_on),note=crmText(b.note,400);
+        if(Number(l.paid_minor)+amount>Number(l.amount_minor))fail(400,'Оплата превышает остаток заказа');
+        if(Number((await query('SELECT COUNT(*) n FROM crm_payments cp JOIN portfolio_leads l ON l.id=cp.deal_id WHERE l.owner=?',u.id)).n)>=2000)fail(409,'Достигнут лимит поступлений');
+        const id=randomUUID();
+        await transaction([['INSERT INTO crm_payments(id,deal_id,amount_minor,paid_on,note) VALUES(?,?,?,?,?)',id,dealId,amount,date,note],['UPDATE portfolio_leads SET paid_minor=paid_minor+? WHERE id=? AND owner=?',amount,dealId,u.id]]);
+        return json(res,{id},201);
+      }
+      if(m==='DELETE'&&paymentId){
+        const payment=await query('SELECT amount_minor FROM crm_payments WHERE id=? AND deal_id=?',paymentId,dealId);if(!payment)fail(404,'Поступление не найдено');
+        await transaction([['DELETE FROM crm_payments WHERE id=? AND deal_id=?',paymentId,dealId],['UPDATE portfolio_leads SET paid_minor=paid_minor-? WHERE id=? AND owner=?',Number(payment.amount_minor),dealId,u.id]]);
+        return json(res,{ok:true});
+      }
+      fail(405,'Метод не поддерживается');
+    }
     if(p==='/api/crm'&&['GET','POST'].includes(m)){
       const u=await user(req);
       if(m==='GET')return json(res,await crmList(u.id));
@@ -295,6 +337,8 @@ const app=http.createServer(async(req,res)=>{
       }
       if(!convert&&m==='PATCH'){
         const fields=crmFields(await input(req));
+        const count=Number((await query('SELECT COUNT(*) n FROM crm_payments WHERE deal_id=?',id)).n);
+        if(count&&(fields[5]!==l.currency||fields[7]!==Number(l.paid_minor)))fail(409,'При наличии истории поступлений изменяйте оплату через журнал; валюта зафиксирована');
         await run('UPDATE portfolio_leads SET name=?,contact=?,message=?,deal_title=?,stage=?,currency=?,amount_minor=?,paid_minor=?,deadline=?,notes=? WHERE id=? AND owner=?',...fields,id,u.id);
         return json(res,(await crmList(u.id)).find(x=>x.id===id));
       }
