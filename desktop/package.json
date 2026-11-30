@@ -71,5 +71,10 @@
         "to": "icon.png"
       }
     ]
+  },
+  "homepage": "https://github.com/alinakashafutdinova/Viewly",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alinakashafutdinova/Viewly.git"
   }
 }

@@ -68,6 +68,7 @@ function setupMenu(){
 if(!app.requestSingleInstanceLock()){app.quit();}else{
  app.on('second-instance',()=>{if(mainWindow&&!mainWindow.isDestroyed()){mainWindow.restore();mainWindow.show();mainWindow.focus();}});
  app.whenReady().then(()=>{
+  if(process.platform==='win32')app.setAppUserModelId('app.viewly.desktop');
   clientSession=session.fromPartition(prefs.partition);
   clientSession.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));
   clientSession.setPermissionCheckHandler(()=>false);
