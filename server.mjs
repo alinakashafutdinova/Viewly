@@ -372,6 +372,14 @@ const app=http.createServer(async(req,res)=>{
       await run('INSERT INTO portfolio_leads(id,owner,name,contact,message,deal_title,stage,currency,amount_minor,paid_minor,deadline,notes,created,source) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',id,u.id,...fields,now(),'manual');
       return json(res,(await crmList(u.id)).find(l=>l.id===id),201);
     }
+    const stageRoute=/^\/api\/crm\/([a-f0-9-]{36})\/stage$/.exec(p);
+    if(stageRoute&&m==='PATCH'){
+      const u=await user(req);unlock=lock(u.id);
+      const id=stageRoute[1];if(!await query('SELECT id FROM portfolio_leads WHERE id=? AND owner=?',id,u.id))fail(404,'Заявка не найдена');
+      const b=await input(req);if(!crmStages.includes(b.stage))fail(400,'Некорректный этап');
+      await run('UPDATE portfolio_leads SET stage=? WHERE id=? AND owner=?',b.stage,id,u.id);
+      return json(res,{ok:true});
+    }
     const crmRoute=/^\/api\/crm\/([a-f0-9-]{36})(?:\/(convert))?$/.exec(p);
     if(crmRoute&&['PATCH','POST','DELETE'].includes(m)){
       const u=await user(req);unlock=lock(u.id);

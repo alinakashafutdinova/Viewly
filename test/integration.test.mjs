@@ -207,6 +207,12 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     await status('/api/crm/'+crm[0].id,400,'PATCH',{...deal,deadline:'2027-02-30'},owner);
     await status('/api/crm/'+crm[0].id,400,'PATCH',{...deal,currency:'INVALID'},owner);
     const saved=await(await status('/api/crm/'+crm[0].id,200,'PATCH',deal,owner)).json();assert.equal(saved.amount_minor,2500000);assert.equal(saved.paid_minor,500000);assert.equal(saved.notes,'Private note');
+    const stagePath='/api/crm/'+crm[0].id+'/stage';
+    await status(stagePath,404,'PATCH',{stage:'discussion'},other);
+    await status(stagePath,400,'PATCH',{stage:'invalid'},owner);
+    await status(stagePath,200,'PATCH',{stage:'discussion',paid_minor:0,notes:'ignored'},owner);
+    const moved=(await(await status('/api/crm',200,'GET',undefined,owner)).json()).find(x=>x.id===crm[0].id);assert.equal(moved.stage,'discussion');assert.equal(moved.paid_minor,500000);assert.equal(moved.notes,'Private note');
+    await status(stagePath,200,'PATCH',{stage:'proposal'},owner);
     const payBase='/api/crm/'+crm[0].id+'/payments',payment={amount_minor:300000,paid_on:'2026-11-30',note:'Second payment'};
     await status('/api/crm/finance',401);
     await status(payBase,404,'POST',payment,other);
