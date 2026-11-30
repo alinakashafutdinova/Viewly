@@ -41,3 +41,9 @@ jobs:
       - run: npm test
         env:
           DATABASE_URL: ${{ matrix.database == 'mysql' && 'mysql://viewly_test:ci-only-password@127.0.0.1:3306/viewly_test' || '' }}
+      - name: Install Chromium
+        if: matrix.database == 'sqlite'
+        run: npx playwright install --with-deps chromium
+      - name: Browser smoke
+        if: matrix.database == 'sqlite'
+        run: npm run test:browser

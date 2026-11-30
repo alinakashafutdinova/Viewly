@@ -37,7 +37,7 @@ DATABASE_URL="mysql://viewly:${MYSQL_PASSWORD}@127.0.0.1:3307/viewly" VIEWLY_DAT
 
 ## Тесты
 
-npm test проверяет SQLite по умолчанию. DATABASE_URL можно указать для отдельной пустой тестовой базы MySQL с именем, оканчивающимся на _test. Не используйте рабочую базу для тестов. GitHub Actions проверяет оба варианта.
+npm test проверяет SQLite по умолчанию. DATABASE_URL можно указать для отдельной пустой тестовой базы MySQL с именем, оканчивающимся на _test. Не используйте рабочую базу для тестов. GitHub Actions проверяет оба варианта и основные сценарии интерфейса в Chromium. Локально: npx playwright install chromium, затем npm run test:browser (использует временную SQLite и тестовые файлы).
 
 ## Резервные копии (офлайн)
 

@@ -1,0 +1,43 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { spawn, execFileSync } from 'node:child_process';
+import { once } from 'node:events';
+import net from 'node:net';
+import path from 'node:path';
+import os from 'node:os';
+
+const dir=await mkdtemp(path.join(os.tmpdir(),'viewly-browser-'));
+const sock=net.createServer();sock.listen(0,'127.0.0.1');await once(sock,'listening');const port=sock.address().port;await new Promise(r=>sock.close(r));
+const origin='http://127.0.0.1:'+port,python=process.env.PYTHON||path.resolve('.venv/bin/python');
+const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,DATABASE_URL:'',VIEWLY_DATA:dir,NODE_ENV:'test',HOST:'127.0.0.1',PORT:String(port),PYTHON:python},stdio:'inherit'});
+let browser;
+try{
+  let ready=false;for(let i=0;i<100;i++){try{ready=(await fetch(origin+'/api/health')).ok;if(ready)break;}catch{}await new Promise(r=>setTimeout(r,100));}assert.ok(ready);
+  execFileSync(python,['-c','import fitz,sys; d=fitz.open(); d.new_page(); d.new_page(); d.save(sys.argv[1])',path.join(dir,'sample.pdf')]);
+  browser=await chromium.launch({headless:true});
+  const owner=await browser.newContext({viewport:{width:1440,height:900}});
+  const page=await owner.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin);await page.locator('#welcome').waitFor({state:'visible'});
+  await page.locator('#theme').click();const theme=await page.locator('html').getAttribute('data-theme');await page.reload();assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
+  await page.locator('#heroStart').click();
+  await page.locator('#authForm input[name=email]').fill('browser@example.test');
+  await page.locator('#authForm input[name=password]').fill('Browser-password-123');
+  await page.locator('#authSubmit').click();await page.locator('#dashboard').waitFor({state:'visible'});
+  await page.locator('#newButton').click();await page.locator('#projectForm input[name=title]').fill('Брендинг');await page.locator('#projectForm input[name=client]').fill('Клиент');await page.locator('#projectForm button[type=submit]').click();
+  await page.locator('.project h3').filter({hasText:'Брендинг'}).waitFor();
+  await page.locator('#search').fill('нет такого');await page.locator('.empty').waitFor();await page.locator('#search').clear();
+  await page.locator('.project summary').click();await page.locator('.dropzone input').setInputFiles(path.join(dir,'sample.pdf'));await page.locator('.dropzone button').click();
+  await page.locator('.file strong').filter({hasText:'sample.pdf'}).waitFor({state:'visible',timeout:60000});
+  await page.getByRole('button',{name:'Просмотр',exact:true}).click();await page.locator('#viewerImage').waitFor({state:'visible'});assert.equal(await page.locator('#pageCount').textContent(),'1 / 2');
+  await page.locator('#nextPage').click();await page.locator('#viewerImage').waitFor({state:'visible'});assert.equal(await page.locator('#pageCount').textContent(),'2 / 2');
+  await page.locator('#zoomIn').click();assert.equal(await page.locator('#zoomReset').textContent(),'125%');await page.locator('#viewer [data-close=viewer]').click();
+  await page.getByRole('button',{name:'Поделиться',exact:true}).click();await page.locator('#shareForm button').click();await page.locator('#shareResult').waitFor({state:'visible'});const url=await page.locator('#shareUrl').inputValue();assert.ok(url.includes('#share='));
+  await page.locator('#shareDialog [data-close=shareDialog]').click();
+  const client=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});const review=await client.newPage();review.on('pageerror',e=>errors.push(e.message));await review.goto(url);await review.locator('#reviewFiles .file').waitFor();assert.equal(await review.getByRole('button',{name:'Скачать',exact:true}).count(),0);
+  await review.getByRole('button',{name:'Просмотр',exact:true}).click();await review.locator('#viewerImage').waitFor({state:'visible'});await review.locator('#viewer [data-close=viewer]').click();
+  assert.ok(await review.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'mobile viewport overflows');
+  await page.getByRole('button',{name:'Открыть исходники',exact:true}).click();await page.locator('#acceptConfirm').click();await page.getByRole('button',{name:'Закрыть исходники',exact:true}).waitFor();await review.reload();await review.getByRole('button',{name:'Скачать',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Отозвать ссылку',exact:true}).click();await page.locator('#acceptConfirm').click();await page.getByRole('button',{name:'Открыть исходники',exact:true}).waitFor();await review.reload();await review.locator('#reviewTitle').filter({hasText:'Проект недоступен'}).waitFor();
+  assert.deepEqual(errors,[]);console.log('Browser smoke passed: landing, theme, auth, project, search, PDF upload, viewer, link, mobile, release, revoke');
+}finally{await browser?.close();if(child.exitCode===null&&child.signalCode===null){const exited=once(child,'exit');child.kill();await exited;}await rm(dir,{recursive:true,force:true});}
