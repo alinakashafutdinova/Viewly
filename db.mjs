@@ -1,4 +1,4 @@
-import { readdir, stat } from 'node:fs/promises';
+import { readdir, stat, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export async function openDatabase(data){
@@ -6,7 +6,10 @@ export async function openDatabase(data){
     const {createPool}=await import('mysql2/promise');
     const url=new URL(process.env.DATABASE_URL);
     if(url.protocol!=='mysql:'||!url.pathname.slice(1))throw Error('Invalid DATABASE_URL');
-    const pool=createPool({host:url.hostname,port:Number(url.port||3306),user:decodeURIComponent(url.username),password:decodeURIComponent(url.password),database:decodeURIComponent(url.pathname.slice(1)),charset:'utf8mb4',connectionLimit:10,queueLimit:100,waitForConnections:true,connectTimeout:10000});
+    const local=['127.0.0.1','localhost','[::1]'].includes(url.hostname);
+    const tls=process.env.MYSQL_TLS_CA?{ca:await readFile(process.env.MYSQL_TLS_CA),rejectUnauthorized:true}:undefined;
+    if(!tls&&(!local||process.env.NODE_ENV==='production'))throw Error('MySQL TLS CA required outside local development');
+    const pool=createPool({ssl:tls,...(!tls&&local?{allowPublicKeyRetrieval:true}:{}),host:url.hostname,port:Number(url.port||3306),user:decodeURIComponent(url.username),password:decodeURIComponent(url.password),database:decodeURIComponent(url.pathname.slice(1)),charset:'utf8mb4',connectionLimit:10,queueLimit:100,waitForConnections:true,connectTimeout:10000});
     try{
       for(const ddl of `CREATE TABLE IF NOT EXISTS users(id CHAR(36) PRIMARY KEY, email VARCHAR(254) UNIQUE NOT NULL, password VARCHAR(200) NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(hash CHAR(64) PRIMARY KEY, user_id CHAR(36) NOT NULL, expires BIGINT NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE, INDEX sessions_expires(expires));

@@ -82,5 +82,5 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     assert.deepEqual(await(await status('/api/projects',200,'GET',undefined,owner)).json(),[]);
     await status('/api/logout',200,'POST',undefined,owner);
     await status('/api/me',401,'GET',undefined,owner);
-  }finally{child.kill();await once(child,'exit').catch(()=>{});await rm(dir,{recursive:true,force:true});}
+  }finally{if(child.exitCode===null&&child.signalCode===null){const exited=once(child,'exit');child.kill();await exited.catch(()=>{});}await rm(dir,{recursive:true,force:true});}
 });
