@@ -2,6 +2,7 @@ import http from 'node:http';
 import { openDatabase } from './db.mjs';
 import { plans,effectivePlan } from './plans.mjs';
 import {createMailer,validMailbox} from './mail.mjs';
+import {marketHandler} from './market.mjs';
 import {localizeHtml,translate} from './i18n.mjs';
 import { normalizePortfolio, normalizeLead, publicPage, imageIds } from './portfolio.mjs';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash, createHmac } from 'node:crypto';
@@ -98,7 +99,7 @@ async function user(req){
   const t=cookie(req);
   if(!t)fail(401,'Войдите в аккаунт');
   const u=await query('SELECT users.id, email, verified_at FROM sessions JOIN users ON users.id=sessions.user_id WHERE hash=? AND expires>?',hash(t),now());
-  if(!u)fail(401,'Войдите в аккаунт');return u;
+  if(!u)fail(401,'Войдите в аккаунт');if(await query('SELECT owner FROM account_blocks WHERE owner=?',u.id))fail(403,'Аккаунт заблокирован');return u;
 }
 async function issueAccountToken(u,kind,lang){
   const raw=token(),expires=now()+(kind==='verify'?86400000:1800000);
@@ -136,8 +137,8 @@ async function adminUsers(url){
   const from=' FROM users u LEFT JOIN subscriptions s ON s.owner=u.id LEFT JOIN plan_requests r ON r.owner=u.id LEFT JOIN admins a ON a.owner=u.id'+where;
   const args=['%'+search+'%'];
   const total=Number((await query('SELECT COUNT(*) n'+from,...args)).n);
-  const rows=await all('SELECT u.id,u.email,u.registered_at,s.plan,s.expires,r.plan AS requested_plan,a.owner AS admin_id,(SELECT COUNT(*) FROM projects p WHERE p.owner=u.id) AS projects'+from+' ORDER BY u.email,u.id LIMIT 30 OFFSET '+((page-1)*30),...args);
-  return {total,page,items:rows.map(r=>({id:r.id,email:r.email,registeredAt:r.registered_at===null?null:Number(r.registered_at),plan:effectivePlan(r,now(),QUOTA),requestedPlan:r.requested_plan||null,isAdmin:!!r.admin_id,projects:Number(r.projects)}))};
+  const rows=await all('SELECT u.id,u.email,u.registered_at,s.plan,s.expires,r.plan AS requested_plan,a.owner AS admin_id,(SELECT COUNT(*) FROM account_blocks b WHERE b.owner=u.id) AS blocked,(SELECT COUNT(*) FROM projects p WHERE p.owner=u.id) AS projects'+from+' ORDER BY u.email,u.id LIMIT 30 OFFSET '+((page-1)*30),...args);
+  return {total,page,items:rows.map(r=>({id:r.id,email:r.email,registeredAt:r.registered_at===null?null:Number(r.registered_at),plan:effectivePlan(r,now(),QUOTA),requestedPlan:r.requested_plan||null,isAdmin:!!r.admin_id,blocked:!!Number(r.blocked),projects:Number(r.projects)}))};
 }
 function grantStatements(owner,plan,expires){return [['DELETE FROM subscriptions WHERE owner=?',owner],['INSERT INTO subscriptions(owner,plan,expires) VALUES(?,?,?)',owner,plan,expires],['DELETE FROM plan_requests WHERE owner=?',owner],['INSERT INTO subscription_events(id,owner,plan,expires,created) VALUES(?,?,?,?,?)',randomUUID(),owner,plan,expires,now()]];}
 async function promoList(){return all('SELECT p.id,p.label,p.plan,p.days,p.max_uses,p.expires,p.disabled,(SELECT COUNT(*) FROM promo_uses WHERE code_id=p.id) AS used FROM promo_codes p ORDER BY p.expires DESC,p.id LIMIT 200');}
@@ -172,7 +173,7 @@ async function shared(req,unlockOnly=false){
   const t=req.headers['x-viewly-share'];
   if(typeof t!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(t))fail(404,'Ссылка недействительна');
   const p=await query('SELECT * FROM projects WHERE share_hash=? AND expires>?',hash(t),now());
-  if(!p)fail(404,'Ссылка истекла или отозвана');
+  if(!p||await query('SELECT owner FROM account_blocks WHERE owner=?',p.owner))fail(404,'Ссылка истекла или отозвана');
   if(p.share_password&&!unlockOnly){
     const value=req.headers['x-viewly-access'];
     const grant=typeof value==='string'&&/^(\d{13})\.([a-f0-9]{64})$/.exec(value);
@@ -250,6 +251,7 @@ async function financeList(owner){
   const opening=await all('SELECT l.currency,SUM(l.paid_minor-COALESCE((SELECT SUM(cp.amount_minor) FROM crm_payments cp WHERE cp.deal_id=l.id),0)) AS amount_minor FROM portfolio_leads l WHERE l.owner=? GROUP BY l.currency',owner);
   return {payments,expenses,opening:financeRows(opening)};
 }
+const handleMarket=marketHandler({query,all,run,transaction,user,input,json,fail,text,lock,limit,send,folder,path,secure,mailer});
 const app=http.createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -262,7 +264,7 @@ const app=http.createServer(async(req,res)=>{
     const selectedLang=req.headers['x-viewly-language']||url.searchParams.get('lang')||(/(?:^|;\s*)viewly_lang=en(?:;|$)/.test(req.headers.cookie||'')?'en':'ru');
     lang=selectedLang==='en'?'en':'ru';
     const ip=req.socket.remoteAddress||'unknown';
-    limit('all:'+ip,300);
+    limit('all:'+ip,process.env.NODE_ENV==='test'?3000:300);
     if(!['GET','HEAD'].includes(m)){
       const origin=process.env.VIEWLY_ORIGIN||('http://'+req.headers.host);
       if(req.headers.origin&&req.headers.origin!==origin)fail(403,'Недопустимый источник запроса');
@@ -289,7 +291,7 @@ const app=http.createServer(async(req,res)=>{
     if(publicRoute){
       const [,slug,imageId,lead,caseKey]=publicRoute;
       const row=await query('SELECT owner,published FROM portfolios WHERE slug=? AND published IS NOT NULL',slug);
-      if(!row)fail(404,'Портфолио не опубликовано');
+      if(!row||await query('SELECT owner FROM account_blocks WHERE owner=?',row.owner))fail(404,'Портфолио не опубликовано');
       const profile=JSON.parse(row.published);
       if(imageId&&m==='GET'){
         if(!imageIds(profile).includes(imageId)||!await query('SELECT id FROM portfolio_images WHERE id=? AND owner=?',imageId,row.owner))fail(404,'Изображение не найдено');
@@ -350,6 +352,7 @@ const app=http.createServer(async(req,res)=>{
       if(m==='DELETE')unlock=lock(u.id);
       if(!await query('SELECT id FROM portfolio_images WHERE id=? AND owner=?',id,u.id))fail(404,'Обложка не найдена');
       if(m==='GET')return await send(res,path.join(folder(id),'cover.jpg'),'image/jpeg');
+      const orders=await all('SELECT images FROM market_orders WHERE owner=?',u.id);if(orders.some(o=>JSON.parse(o.images).includes(id)))fail(409,'Изображение используется в заказе');
       const row=await query('SELECT draft,published FROM portfolios WHERE owner=?',u.id);
       if(row&&[row.draft,row.published].filter(Boolean).some(value=>imageIds(JSON.parse(value)).includes(id)))fail(409,'Сначала удалите обложку из черновика и опубликованного сайта');
       await run('DELETE FROM portfolio_images WHERE id=? AND owner=?',id,u.id);await removeFolder(id);return json(res,{ok:true});
@@ -443,7 +446,7 @@ const app=http.createServer(async(req,res)=>{
       }else{
         const u=await query('SELECT * FROM users WHERE email=?',email);
         const valid=matches(pass,u?.password||('0'.repeat(32)+':'+'0'.repeat(128)));
-        if(!u||!valid)fail(401,'Неверный email или пароль');unlock=lock(u.id);const fresh=await query('SELECT password FROM users WHERE id=?',u.id);if(!fresh||fresh.password!==u.password)fail(401,'Войдите заново');await session(res,u.id);
+        if(!u||!valid)fail(401,'Неверный email или пароль');if(await query('SELECT owner FROM account_blocks WHERE owner=?',u.id))fail(403,'Аккаунт заблокирован');unlock=lock(u.id);const fresh=await query('SELECT password FROM users WHERE id=?',u.id);if(!fresh||fresh.password!==u.password)fail(401,'Войдите заново');await session(res,u.id);
       }
       return json(res,{email});
     }
@@ -499,6 +502,7 @@ const app=http.createServer(async(req,res)=>{
       res.setHeader('Set-Cookie','viewly=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+(secure?'; Secure':''));return json(res,{ok:true});
     }
     if(m==='GET'&&p==='/api/me'){const u=await user(req);const plan=await entitlement(u.id);return json(res,{...u,usedBytes:await usage(u.id),quotaBytes:plan.storageBytes,plan,isAdmin:await isAdmin(u.id)});}
+    if(await handleMarket(req,res,p,m,url,ip))return;
     if(p.startsWith('/api/admin/')){
       const u=await admin(req);
       if(m==='GET'&&p==='/api/admin/overview')return json(res,await adminOverview());
@@ -525,11 +529,18 @@ const app=http.createServer(async(req,res)=>{
         const id=supportAdmin[1];if(m==='GET')return json(res,await supportDetail(await supportTicket(id)));
         unlock=lock('support:'+id);const t=await supportTicket(id),b=await input(req);limit('support:'+u.id,30,60000);return json(res,await supportChange(t,b,'support'));
       }
-      const targetRoute=/^\/api\/admin\/users\/([a-f0-9-]{36})\/(plan|sessions)$/.exec(p);
+      const targetRoute=/^\/api\/admin\/users\/([a-f0-9-]{36})\/(plan|sessions|block)$/.exec(p);
       if(targetRoute&&m==='POST'){
         const [,id,action]=targetRoute,b=await input(req);await reauthAdmin(u,b.password);
         const target=await query('SELECT id,email FROM users WHERE id=?',id);if(!target)fail(404,'Аккаунт не найден');
         unlock=lock(id);
+        if(action==='block'){
+          if(id===u.id||await isAdmin(id))fail(403,'Нельзя блокировать администратора');
+          if(typeof b.blocked!=='boolean')fail(400,'Некорректный статус');
+          const reason=text(b.reason,400);
+          await transaction([['DELETE FROM account_blocks WHERE owner=?',id],...(b.blocked?[['INSERT INTO account_blocks(owner,reason,created) VALUES(?,?,?)',id,reason,now()],['DELETE FROM sessions WHERE user_id=?',id],['DELETE FROM account_tokens WHERE owner=?',id]]:[]),audit(u.email,target.email,b.blocked?'account_blocked':'account_unblocked',reason)]);
+          return json(res,{ok:true});
+        }
         if(action==='sessions'){
           if(id===u.id)fail(400,'Для выхода из своего аккаунта используйте обычный выход');
           if(await isAdmin(id))fail(403,'Сессиями администратора управляет оператор сервера');

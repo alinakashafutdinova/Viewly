@@ -32,7 +32,13 @@ CREATE TABLE IF NOT EXISTS promo_codes(id CHAR(36) PRIMARY KEY, digest CHAR(64) 
 CREATE TABLE IF NOT EXISTS promo_uses(code_id CHAR(36) NOT NULL, owner CHAR(36) NOT NULL, created BIGINT NOT NULL, PRIMARY KEY(code_id,owner), FOREIGN KEY(code_id) REFERENCES promo_codes(id), FOREIGN KEY(owner) REFERENCES users(id));
 CREATE TABLE IF NOT EXISTS support_tickets(id CHAR(36) PRIMARY KEY, owner CHAR(36) NOT NULL, subject VARCHAR(160) NOT NULL, status VARCHAR(16) NOT NULL, created BIGINT NOT NULL, updated BIGINT NOT NULL, FOREIGN KEY(owner) REFERENCES users(id) ON DELETE CASCADE, INDEX support_owner(owner,updated), INDEX support_status(status,updated));
 CREATE TABLE IF NOT EXISTS support_messages(id CHAR(36) PRIMARY KEY, ticket_id CHAR(36) NOT NULL, actor VARCHAR(16) NOT NULL, message TEXT NOT NULL, created BIGINT NOT NULL, FOREIGN KEY(ticket_id) REFERENCES support_tickets(id) ON DELETE CASCADE, INDEX support_messages_ticket(ticket_id,created));
-CREATE TABLE IF NOT EXISTS account_tokens(owner CHAR(36) NOT NULL, kind VARCHAR(12) NOT NULL, digest CHAR(64) UNIQUE NOT NULL, expires BIGINT NOT NULL, PRIMARY KEY(owner,kind), FOREIGN KEY(owner) REFERENCES users(id) ON DELETE CASCADE);`.split(';').filter(x=>x.trim()))await pool.query(ddl);
+CREATE TABLE IF NOT EXISTS account_tokens(owner CHAR(36) NOT NULL, kind VARCHAR(12) NOT NULL, digest CHAR(64) UNIQUE NOT NULL, expires BIGINT NOT NULL, PRIMARY KEY(owner,kind), FOREIGN KEY(owner) REFERENCES users(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS market_profiles(owner CHAR(36) PRIMARY KEY, name VARCHAR(100) NOT NULL, specialty VARCHAR(32) NOT NULL, bio TEXT NOT NULL, rules_version VARCHAR(16) NOT NULL, accepted BIGINT NOT NULL, FOREIGN KEY(owner) REFERENCES users(id));
+CREATE TABLE IF NOT EXISTS market_orders(id CHAR(36) PRIMARY KEY, owner CHAR(36) NOT NULL, worker CHAR(36), title VARCHAR(160) NOT NULL, specialty VARCHAR(32) NOT NULL, task VARCHAR(32) NOT NULL, description TEXT NOT NULL, deadline CHAR(10) NOT NULL, currency CHAR(3) NOT NULL, budget BIGINT NOT NULL, images TEXT NOT NULL, status VARCHAR(16) NOT NULL, created BIGINT NOT NULL, FOREIGN KEY(owner) REFERENCES users(id), FOREIGN KEY(worker) REFERENCES users(id), INDEX market_orders_status(status,created), INDEX market_orders_owner(owner,created));
+CREATE TABLE IF NOT EXISTS market_offers(order_id CHAR(36) NOT NULL, worker CHAR(36) NOT NULL, message VARCHAR(2000) NOT NULL, created BIGINT NOT NULL, PRIMARY KEY(order_id,worker), FOREIGN KEY(order_id) REFERENCES market_orders(id), FOREIGN KEY(worker) REFERENCES users(id));
+CREATE TABLE IF NOT EXISTS market_reviews(order_id CHAR(36) NOT NULL, author CHAR(36) NOT NULL, target CHAR(36) NOT NULL, rating INT NOT NULL, message VARCHAR(2000) NOT NULL, created BIGINT NOT NULL, PRIMARY KEY(order_id,author), FOREIGN KEY(order_id) REFERENCES market_orders(id), FOREIGN KEY(author) REFERENCES users(id), FOREIGN KEY(target) REFERENCES users(id), INDEX market_reviews_target(target,created));
+CREATE TABLE IF NOT EXISTS market_notices(id CHAR(36) PRIMARY KEY, owner CHAR(36) NOT NULL, order_id CHAR(36) NOT NULL, kind VARCHAR(32) NOT NULL, created BIGINT NOT NULL, seen TINYINT NOT NULL DEFAULT 0, FOREIGN KEY(owner) REFERENCES users(id), FOREIGN KEY(order_id) REFERENCES market_orders(id), INDEX market_notices_owner(owner,created));
+CREATE TABLE IF NOT EXISTS account_blocks(owner CHAR(36) PRIMARY KEY, reason VARCHAR(400) NOT NULL, created BIGINT NOT NULL, FOREIGN KEY(owner) REFERENCES users(id));`.split(';').filter(x=>x.trim()))await pool.query(ddl);
       for(const [table,column,definition] of [
         ['users','registered_at','BIGINT NULL'],['users','verified_at','BIGINT NULL'],
         ['projects','share_password','VARCHAR(200) NULL'],
@@ -96,7 +102,17 @@ CREATE INDEX IF NOT EXISTS support_owner ON support_tickets(owner,updated);
 CREATE INDEX IF NOT EXISTS support_status ON support_tickets(status,updated);
 CREATE TABLE IF NOT EXISTS support_messages(id TEXT PRIMARY KEY,ticket_id TEXT NOT NULL REFERENCES support_tickets(id) ON DELETE CASCADE,actor TEXT NOT NULL,message TEXT NOT NULL,created INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS support_messages_ticket ON support_messages(ticket_id,created);
-CREATE TABLE IF NOT EXISTS account_tokens(owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,kind TEXT NOT NULL,digest TEXT UNIQUE NOT NULL,expires INTEGER NOT NULL,PRIMARY KEY(owner,kind));`);
+CREATE TABLE IF NOT EXISTS account_tokens(owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,kind TEXT NOT NULL,digest TEXT UNIQUE NOT NULL,expires INTEGER NOT NULL,PRIMARY KEY(owner,kind));
+CREATE TABLE IF NOT EXISTS market_profiles(owner TEXT PRIMARY KEY REFERENCES users(id),name TEXT NOT NULL,specialty TEXT NOT NULL,bio TEXT NOT NULL,rules_version TEXT NOT NULL,accepted INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS market_orders(id TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES users(id),worker TEXT REFERENCES users(id),title TEXT NOT NULL,specialty TEXT NOT NULL,task TEXT NOT NULL,description TEXT NOT NULL,deadline TEXT NOT NULL,currency TEXT NOT NULL,budget INTEGER NOT NULL,images TEXT NOT NULL,status TEXT NOT NULL,created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS market_orders_status ON market_orders(status,created);
+CREATE INDEX IF NOT EXISTS market_orders_owner ON market_orders(owner,created);
+CREATE TABLE IF NOT EXISTS market_offers(order_id TEXT NOT NULL REFERENCES market_orders(id),worker TEXT NOT NULL REFERENCES users(id),message TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(order_id,worker));
+CREATE TABLE IF NOT EXISTS market_reviews(order_id TEXT NOT NULL REFERENCES market_orders(id),author TEXT NOT NULL REFERENCES users(id),target TEXT NOT NULL REFERENCES users(id),rating INTEGER NOT NULL,message TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(order_id,author));
+CREATE INDEX IF NOT EXISTS market_reviews_target ON market_reviews(target,created);
+CREATE TABLE IF NOT EXISTS market_notices(id TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES users(id),order_id TEXT NOT NULL REFERENCES market_orders(id),kind TEXT NOT NULL,created INTEGER NOT NULL,seen INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS market_notices_owner ON market_notices(owner,created);
+CREATE TABLE IF NOT EXISTS account_blocks(owner TEXT PRIMARY KEY REFERENCES users(id),reason TEXT NOT NULL,created INTEGER NOT NULL);`);
   if(!db.prepare('PRAGMA table_info(files)').all().some(c=>c.name==='stored_bytes'))db.exec('ALTER TABLE files ADD COLUMN stored_bytes INTEGER NOT NULL DEFAULT 0');
   for(const [table,column,definition] of [
     ['users','registered_at','INTEGER'],['users','verified_at','INTEGER'],
