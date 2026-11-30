@@ -28,7 +28,7 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
   if(p==='/api/market/profile'&&m==='GET'){json(res,{profile:await profile(u.id),version:RULES_VERSION});return true;}
   if(p==='/api/market/profile'&&m==='PUT'){
    const release=lock(u.id);try{const b=await input(req),name=text(b.name,100),bio=optional(b.bio,1500);if(!Object.hasOwn(categories,b.specialty)||b.accept!==true||b.version!==RULES_VERSION)fail(400,'Выберите специализацию и примите актуальные правила');
-   await transaction([['DELETE FROM market_profiles WHERE owner=?',u.id],['INSERT INTO market_profiles(owner,name,specialty,bio,rules_version,accepted) VALUES(?,?,?,?,?,?)',u.id,name,b.specialty,bio,RULES_VERSION,now()]]);json(res,{ok:true});return true;}finally{release();}
+   if(await profile(u.id))await run('UPDATE market_profiles SET name=?,specialty=?,bio=?,rules_version=?,accepted=? WHERE owner=?',name,b.specialty,bio,RULES_VERSION,now(),u.id);else await run('INSERT INTO market_profiles(owner,name,specialty,bio,rules_version,accepted) VALUES(?,?,?,?,?,?)',u.id,name,b.specialty,bio,RULES_VERSION,now());json(res,{ok:true});return true;}finally{release();}
   }
   if(p==='/api/market/profiles'&&m==='GET'){
    const category=url.searchParams.get('specialty')||'',q=(url.searchParams.get('q')||'').trim();

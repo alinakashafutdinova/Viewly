@@ -355,14 +355,15 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     await status('/api/admin/support/'+ticket.id,409,'POST',{message:'Closed'},operator);
     await status('/api/admin/support/'+ticket.id,200,'POST',{status:'open'},operator);
     const reopened=await(await status('/api/support/'+ticket.id,200,'GET',undefined,owner)).json();assert.equal(reopened.status,'open');assert.equal(reopened.messages.length,2);
+    {
     const rules=await(await status('/api/market/rules',200)).json();
     await status('/api/market/orders',401);
     const orderData={title:'Brand identity',specialty:'design',task:'branding',description:'Design a brand identity',deadline:'2099-12-01',currency:'RUB',budget:1500000,images:[]};
     await status('/api/market/orders',409,'POST',orderData,owner);
-    const profile={name:'Customer',specialty:'design',bio:'About',accept:true,version:rules.version};
-    await status('/api/market/profile',400,'PUT',{...profile,accept:false},owner);
-    await status('/api/market/profile',200,'PUT',profile,owner);
-    await status('/api/market/profile',200,'PUT',{...profile,name:'Worker'},other);
+    const marketProfileData={name:'Customer',specialty:'design',bio:'About',accept:true,version:rules.version};
+    await status('/api/market/profile',400,'PUT',{...marketProfileData,accept:false},owner);
+    await status('/api/market/profile',200,'PUT',marketProfileData,owner);
+    await status('/api/market/profile',200,'PUT',{...marketProfileData,name:'Worker'},other);
     await status('/api/market/orders',400,'POST',{...orderData,task:'website'},owner);
     await status('/api/market/orders',400,'POST',{...orderData,images:[randomUUID()]},owner);
     const order=(await(await status('/api/market/orders',201,'POST',orderData,owner)).json()).id;
@@ -392,6 +393,7 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     await status('/api/market/profiles/'+workerId,200,'GET',undefined,owner);
     const restored=await status('/api/login',200,'POST',{email:otherEmail,password:'Strong-pass-123'});other.Cookie=restored.headers.get('set-cookie').split(';')[0];
     await status('/manifest.webmanifest',200);await status('/sw.js',200);
+    }
     const otherAccount=await(await status('/api/me',200,'GET',undefined,other)).json();
     await status('/api/admin/users/'+otherAccount.id+'/sessions',200,'POST',{password:'Strong-pass-123'},operator);
     await status('/api/me',401,'GET',undefined,other);

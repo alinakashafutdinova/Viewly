@@ -48,6 +48,11 @@ try{
   const outbox=path.join(dir,'mail-outbox');const mail=JSON.parse(await readFile(path.join(outbox,(await readdir(outbox))[0]),'utf8'));
   const confirmPage=await owner.newPage();await confirmPage.goto(mail.link);await confirmPage.locator('#confirmEmailLink').click();await confirmPage.locator('#recoveryResult').filter({hasText:'Почта подтверждена'}).waitFor();await confirmPage.close();
   await page.reload();await page.locator('#dashboard').waitFor();assert.equal(await page.locator('#verifyBanner').isVisible(),false);
+  await page.locator('#marketButton').click();await page.locator('#marketPanel').waitFor();
+  await page.locator('#marketProfileButton').click();await page.locator('#marketProfileForm input[name=name]').fill('Browser Designer');await page.locator('#marketProfileForm textarea[name=bio]').fill('Design and development');await page.locator('#marketProfileForm input[name=accept]').check();await page.locator('#marketProfileForm button[type=submit]').click();await page.locator('#marketProfileDialog').waitFor({state:'hidden'});
+  await page.locator('#marketNew').click();await page.locator('#marketOrderForm input[name=title]').fill('Browser test order');await page.locator('#marketOrderForm textarea[name=description]').fill('Brand identity');await page.locator('#marketOrderForm input[name=budget]').fill('15000');await page.locator('#marketOrderForm input[name=deadline]').fill('2099-12-01');await page.locator('#marketOrderForm button[type=submit]').click();await page.locator('#marketOrders').getByText('Browser test order',{exact:true}).waitFor();await page.screenshot({path:'test-artifacts/market-desktop.png',fullPage:true,animations:'disabled'});
+  await page.locator('[data-market-view=people]').click();await page.locator('#marketOrders').getByText('Browser Designer',{exact:true}).waitFor();
+  await page.locator('#workspaceHome').click();
   await page.locator('#projectOnboarding').waitFor();
   assert.equal(await page.locator('#workspaceHome').getAttribute('aria-current'),'page');
   await page.locator('#newButton').click();await page.locator('#projectForm input[name=title]').fill('Брендинг');await page.locator('#projectForm input[name=client]').fill('Клиент');await page.locator('#projectForm button[type=submit]').click();
