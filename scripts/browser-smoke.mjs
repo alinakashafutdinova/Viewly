@@ -64,5 +64,12 @@ try{
 
   await page.getByRole('button',{name:'Открыть исходники',exact:true}).click();await page.locator('#acceptConfirm').click();await page.getByRole('button',{name:'Закрыть исходники',exact:true}).waitFor();await review.reload();await review.locator('#unlockForm').waitFor();await review.locator('#unlockForm input').fill('Browser-link-123');await review.locator('#unlockForm button').click();await review.getByRole('button',{name:'Скачать',exact:true}).waitFor();
   await page.getByRole('button',{name:'Отозвать ссылку',exact:true}).click();await page.locator('#acceptConfirm').click();await page.getByRole('button',{name:'Открыть исходники',exact:true}).waitFor();await review.reload();await review.locator('#reviewTitle').filter({hasText:'Проект недоступен'}).waitFor();
+  await page.locator('.version-select').selectOption({index:1});
+  await page.locator('.dropzone input[type=file]').setInputFiles(path.join(dir,'sample.pdf'));await page.locator('.dropzone > button').click();
+  await page.getByRole('button',{name:'Сравнить версии',exact:true}).waitFor({timeout:60000});
+  await page.getByRole('button',{name:'Сравнить версии',exact:true}).click();
+  await page.locator('#compareImageLeft').waitFor({state:'visible'});await page.locator('#compareImageRight').waitFor({state:'visible'});
+  await page.locator('#compareNext').click();await page.locator('#compareImageRight').waitFor({state:'visible'});assert.equal(await page.locator('#comparePage').textContent(),'2 / 2');
+  await page.locator('#compareDialog [data-close=compareDialog]').click();
   assert.deepEqual(errors,[]);console.log('Browser smoke passed: landing, theme, auth, project, search, PDF upload, viewer, link, mobile, release, revoke');
 }finally{await browser?.close();if(child.exitCode===null&&child.signalCode===null){const exited=once(child,'exit');child.kill();await exited;}await rm(dir,{recursive:true,force:true});}

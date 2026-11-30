@@ -82,6 +82,39 @@ function openViewer(f,mode){view={f,mode,page:1,zoom:100};feedbackData=null;feed
 $('#viewer').addEventListener('close',()=>{const mode=view?.mode,dirty=feedbackDirty;feedbackSeq++;viewSequence++;view=null;feedbackData=null;clearImage();if(dirty){(mode==='owner'?dashboard():refreshReview()).catch(e=>notice(e.message));}clearThumbs();$('#viewer').classList.remove('full-view');$('#fullScreen').setAttribute('aria-pressed','false');});$('#fullScreen').onclick=()=>{const on=$('#viewer').classList.toggle('full-view');$('#fullScreen').setAttribute('aria-pressed',String(on));};$('#prevPage').onclick=()=>loadPage(view?.page-1);$('#nextPage').onclick=()=>loadPage(view?.page+1);$('#zoomOut').onclick=()=>zoom(view?.zoom-25);$('#zoomIn').onclick=()=>zoom(view?.zoom+25);$('#zoomReset').onclick=()=>zoom(100);$('#viewer').addEventListener('keydown',e=>{if(e.target.matches('input,textarea,select'))return;if(e.key==='ArrowLeft'){e.preventDefault();loadPage(view?.page-1);}if(e.key==='ArrowRight'){e.preventDefault();loadPage(view?.page+1);}});
 async function download(f,mode){const r=await request('/api/'+mode+'/files/'+f.id+'/original');const u=URL.createObjectURL(await r.blob());const a=el('a');a.href=u;a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);}
 function fileCard(f,mode,released){const n=el('div',undefined,'file'),actions=el('div',undefined,'actions');n.append(el('strong',f.name),el('span','V'+(f.version_no||1)+(f.is_latest===false?' · Архив':' · Актуальная'),'status version-status'),el('p',f.pages+' стр. · '+Math.ceil(f.bytes/1024)+' КБ'),el('span',reviewLabels[f.review_status]||reviewLabels.pending,'status review-status'),el('p','Открытых замечаний: '+(f.open_comments||0)),actions);actions.append(button('Просмотр',()=>openViewer(f,mode)));if(mode==='owner'||released&&f.is_latest!==false)actions.append(button('Скачать',()=>download(f,mode)));if(mode==='owner')actions.append(button('Удалить',async()=>{if(await ask('Удалить файл?','Файл будет удалён из проекта без возможности восстановления.')){await api('/api/owner/files/'+f.id,'DELETE');await dashboard();notice('Файл удалён');}},'ghost danger'));return n;}
+let comparison=null,compareRequest=null,compareUrls=[];
+function clearCompare(){
+  compareRequest?.abort();compareRequest=null;
+  for(const u of compareUrls)URL.revokeObjectURL(u);compareUrls=[];
+  for(const side of ['Left','Right']){const img=$('#compareImage'+side);img.hidden=true;img.removeAttribute('src');}
+}
+function openComparison(versions,mode){
+  comparison={versions,mode,page:1};
+  for(const [side,index] of [['Left',1],['Right',0]]){
+    const select=$('#compare'+side);select.replaceChildren();
+    versions.forEach((f,i)=>{const o=el('option','V'+f.version_no+' · '+f.name);o.value=f.id;o.selected=i===index;select.append(o);});
+  }
+  $('#compareDialog').showModal();loadComparison();
+}
+async function loadComparison(){
+  if(!comparison)return;clearCompare();
+  const state=comparison,controller=new AbortController();compareRequest=controller;
+  const left=state.versions.find(f=>f.id===$('#compareLeft').value),right=state.versions.find(f=>f.id===$('#compareRight').value);
+  if(!left||!right)return;
+  const max=Math.max(left.pages,right.pages);state.page=Math.max(1,Math.min(state.page,max));
+  $('#comparePage').textContent=state.page+' / '+max;$('#comparePrev').disabled=state.page===1;$('#compareNext').disabled=state.page===max;
+  await Promise.all([[left,'Left'],[right,'Right']].map(async([f,side])=>{
+    const msg=$('#compareState'+side),img=$('#compareImage'+side);
+    if(state.page>f.pages){msg.textContent='В этой версии нет такой страницы.';return;}
+    msg.textContent='Загрузка…';
+    try{const r=await request('/api/'+state.mode+'/files/'+f.id+'/preview/'+state.page,{signal:controller.signal});const data=await r.blob();if(controller.signal.aborted)return;const u=URL.createObjectURL(data);compareUrls.push(u);img.src=u;img.hidden=false;msg.textContent='';}
+    catch(e){if(!controller.signal.aborted)msg.textContent=e.message;}
+  }));
+}
+$('#compareDialog').addEventListener('close',()=>{clearCompare();comparison=null;});
+$('#compareLeft').onchange=$('#compareRight').onchange=()=>{if(comparison){comparison.page=1;loadComparison();}};
+$('#comparePrev').onclick=()=>{if(comparison){comparison.page--;loadComparison();}};
+$('#compareNext').onclick=()=>{if(comparison){comparison.page++;loadComparison();}};
 function appendVersions(target,files,mode,released){
   const groups=new Map();
   for(const f of files){const group=f.version_group||f.id;if(!groups.has(group))groups.set(group,[]);groups.get(group).push(f);}
@@ -89,7 +122,7 @@ function appendVersions(target,files,mode,released){
     const current=versions.find(f=>f.is_latest!==false)||versions[0];
     const section=el('div',undefined,'version-group');section.append(fileCard(current,mode,released));
     const old=versions.filter(f=>f.id!==current.id);
-    if(old.length){const history=el('details',undefined,'version-history');history.append(el('summary','Предыдущие версии ('+old.length+')'));for(const f of old)history.append(fileCard(f,mode,released));section.append(history);}
+    if(old.length){section.append(button('Сравнить версии',()=>openComparison([current,...old],mode)));const history=el('details',undefined,'version-history');history.append(el('summary','Предыдущие версии ('+old.length+')'));for(const f of old)history.append(fileCard(f,mode,released));section.append(history);}
     target.append(section);
   }
 }
