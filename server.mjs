@@ -355,6 +355,7 @@ const app=http.createServer(async(req,res)=>{
       if(m==='DELETE')unlock=lock(u.id);
       if(!await query('SELECT id FROM portfolio_images WHERE id=? AND owner=?',id,u.id))fail(404,'Обложка не найдена');
       if(m==='GET')return await send(res,path.join(folder(id),'cover.jpg'),'image/jpeg');
+      if(await query('SELECT owner FROM market_profile_details WHERE owner=? AND (avatar=? OR cover=?)',u.id,id,id))fail(409,'Изображение используется в профиле');
       const orders=await all('SELECT images FROM market_orders WHERE owner=?',u.id);if(orders.some(o=>JSON.parse(o.images).includes(id)))fail(409,'Изображение используется в заказе');
       const row=await query('SELECT draft,published FROM portfolios WHERE owner=?',u.id);
       if(row&&[row.draft,row.published].filter(Boolean).some(value=>imageIds(JSON.parse(value)).includes(id)))fail(409,'Сначала удалите обложку из черновика и опубликованного сайта');
