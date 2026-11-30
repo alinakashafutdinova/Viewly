@@ -9,7 +9,8 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test",
-    "test:browser": "node scripts/browser-smoke.mjs"
+    "test:browser": "node scripts/browser-smoke.mjs",
+    "test:office": "node scripts/office-smoke.mjs"
   },
   "dependencies": {
     "mysql2": "^3.14.0"

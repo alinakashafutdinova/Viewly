@@ -47,3 +47,18 @@ jobs:
       - name: Browser smoke
         if: matrix.database == 'sqlite'
         run: npm run test:browser
+  office:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m venv .venv
+      - run: .venv/bin/python -m pip install python-docx python-pptx
+      - run: docker build -f Dockerfile.renderer -t viewly-renderer:0.4 .
+      - run: node scripts/office-smoke.mjs
