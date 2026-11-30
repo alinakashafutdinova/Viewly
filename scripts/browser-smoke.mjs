@@ -49,6 +49,20 @@ try{
   const confirmPage=await owner.newPage();await confirmPage.goto(mail.link);await confirmPage.locator('#confirmEmailLink').click();await confirmPage.locator('#recoveryResult').filter({hasText:'Почта подтверждена'}).waitFor();await confirmPage.close();
   await page.reload();await page.locator('#dashboard').waitFor();assert.equal(await page.locator('#verifyBanner').isVisible(),false);
   await page.locator('#marketButton').click();await page.locator('#marketPanel').waitFor();
+  await page.locator('[data-market-view=smart]').click();await page.locator('#smartNotices').getByRole('button',{name:'Настроить подборку и уведомления'}).click();
+  await page.locator('#notificationSettingsForm select[name=match]').selectOption('daily');
+  await page.locator('#notificationSettingsForm select[name=specialty]').selectOption('design');
+  await page.locator('#notificationSettingsForm select[name=task]').selectOption('branding');
+  await page.locator('#notificationSettingsForm input[name=minimum]').fill('10000');
+  await page.locator('#notificationSettingsForm input[name=reminders]').check();
+  await page.screenshot({path:'test-artifacts/notification-settings.png',fullPage:true,animations:'disabled'});
+  await page.locator('#notificationSettingsForm button[type=submit]').click();await page.locator('#notificationSettingsDialog').waitFor({state:'hidden'});
+  await page.locator('#smartNotices').getByRole('button',{name:'Настроить подборку и уведомления'}).click();await page.locator('#notificationSettingsDialog').waitFor();
+  assert.equal(await page.locator('#notificationSettingsForm select[name=match]').inputValue(),'daily');
+  assert.equal(await page.locator('#notificationSettingsForm input[name=minimum]').inputValue(),'10000');
+  await page.locator('#notificationSettingsDialog [data-close=notificationSettingsDialog]').click();
+  await page.locator('[data-market-view=all]').click();
+
   await page.locator('#marketProfileButton').click();await page.locator('#marketProfileForm input[name=name]').fill('Browser Designer');await page.locator('#marketProfileForm textarea[name=bio]').fill('Design and development');await page.locator('#marketProfileForm input[name=headline]').fill('Creative developer');await page.locator('#marketProfileForm input[name=skills]').fill('Figma, JavaScript');await page.locator('#marketProfileForm select[name=languages]').selectOption(['ru','en']);await page.locator('#marketProfileForm input[name=accept]').check();await page.locator('#marketProfileForm button[type=submit]').click();await page.locator('#marketProfileDialog').waitFor({state:'hidden'});
   await page.locator('#marketNew').click();await page.locator('#marketOrderForm input[name=title]').fill('Browser test order');await page.locator('#marketOrderForm textarea[name=description]').fill('Brand identity');await page.locator('#marketOrderForm input[name=budget]').fill('15000');await page.locator('#marketOrderForm input[name=deadline]').fill('2099-12-01');await page.locator('#marketOrderForm button[type=submit]').click();await page.locator('#marketOrders').getByText('Browser test order',{exact:true}).waitFor();await page.screenshot({path:'test-artifacts/market-desktop.png',fullPage:true,animations:'disabled'});
   await page.locator('[data-market-view=people]').click();await page.locator('#marketOrders').getByText('Browser Designer',{exact:true}).waitFor();

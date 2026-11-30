@@ -357,8 +357,21 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     const reopened=await(await status('/api/support/'+ticket.id,200,'GET',undefined,owner)).json();assert.equal(reopened.status,'open');assert.equal(reopened.messages.length,2);
     {
     const rules=await(await status('/api/market/rules',200)).json();
+    await status('/api/account/notifications',401);
+    const defaults=await(await status('/api/account/notifications',200,'GET',undefined,other)).json();
+    assert.equal(defaults.match,'off');assert.equal(defaults.reminders,false);
+    const preferences={...defaults,match:'instant',specialty:'design',task:'branding',minimum:1000000,maximum:2000000,reminders:true};
+    await status('/api/account/notifications',400,'PUT',{...preferences,currency:'INVALID'},other);
+    await status('/api/account/notifications',400,'PUT',{...preferences,minimum:3000000},other);
+    await status('/api/account/notifications',200,'PUT',preferences,other);
+    await status('/api/account/notifications',200,'PUT',{...preferences,match:'off'},owner);
+    const ownerEvents=await(await status('/api/notifications',200,'GET',undefined,owner)).json();
+    assert.ok(ownerEvents.items.some(x=>x.kind==='lead'));assert.ok(ownerEvents.items.some(x=>x.kind==='shared_comment'));
+    assert.equal((await(await status('/api/notifications',200,'GET',undefined,other)).json()).items.length,0);
+    const runSchedule=()=>execFileSync(process.execPath,['scripts/notifications-worker.mjs','--once'],{env:{...adminEnv,NODE_ENV:'test'}});
+
     await status('/api/market/orders',401);
-    const orderData={title:'Brand identity',specialty:'design',task:'branding',description:'Design a brand identity',deadline:'2099-12-01',currency:'RUB',budget:1500000,images:[]};
+    const orderData={title:'Brand identity',specialty:'design',task:'branding',description:'Design a brand identity',deadline:new Date(Date.now()+86400000).toISOString().slice(0,10),currency:'RUB',budget:1500000,images:[]};
     await status('/api/market/orders',409,'POST',orderData,owner);
     const marketProfileData={name:'Customer',specialty:'design',bio:'About',accept:true,version:rules.version};
     await status('/api/market/profile',400,'PUT',{...marketProfileData,accept:false},owner);
@@ -390,6 +403,17 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     await status('/api/market/orders',400,'POST',{...orderData,images:[randomUUID()]},owner);
     const order=(await(await status('/api/market/orders',201,'POST',orderData,owner)).json()).id;
     const orderPath='/api/market/orders/'+order;
+    const mismatched=(await(await status('/api/market/orders',201,'POST',{...orderData,title:'Wrong currency',currency:'USD'},owner)).json()).id;
+    const tooCheap=(await(await status('/api/market/orders',201,'POST',{...orderData,title:'Low budget',budget:500},owner)).json()).id;
+    runSchedule();runSchedule();
+    const matches=await(await status('/api/notifications',200,'GET',undefined,other)).json();
+    assert.equal(matches.items.filter(x=>x.kind==='match'&&x.ref===order).length,1);
+    assert.ok(!matches.items.some(x=>[mismatched,tooCheap].includes(x.ref)));
+    assert.ok(!(await(await status('/api/notifications',200,'GET',undefined,owner)).json()).items.some(x=>x.kind==='match'));
+    await status('/api/notifications/read',200,'POST',undefined,other);
+    assert.equal((await(await status('/api/notifications',200,'GET',undefined,other)).json()).unread,0);
+    assert.ok((await(await status('/api/notifications',200,'GET',undefined,owner)).json()).unread>0);
+
     await status(orderPath+'/offer',409,'POST',{message:'Self offer'},owner);
     await status(orderPath+'/review',403,'POST',{rating:5,message:'Too early'},other);
     await status(orderPath+'/invite',403,'POST',{worker:workerId},other);
@@ -427,6 +451,9 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     assert.equal((await(await status('/api/market/reports',200,'GET',undefined,owner)).json()).find(x=>x.id===report).status,'dismissed');
     await status(orderPath+'/assign',403,'POST',{worker:workerId},other);
     await status(orderPath+'/assign',200,'POST',{worker:workerId},owner);
+    runSchedule();runSchedule();
+    for(const headers of [owner,other])assert.equal((await(await status('/api/notifications',200,'GET',undefined,headers)).json()).items.filter(x=>x.kind==='deadline'&&x.ref===order).length,1);
+
     await status(orderPath+'/complete',409,'POST',{},other);
     await status(orderPath+'/complete',200,'POST',{},owner);
     await status(chatPath,409,'POST',{message:'Closed'},other);
