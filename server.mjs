@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { openDatabase } from './db.mjs';
+import { normalizePortfolio, normalizeLead, publicPage } from './portfolio.mjs';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash, createHmac } from 'node:crypto';
 import { mkdir, writeFile, readdir, rm, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
@@ -21,7 +22,7 @@ const QUOTA=Number(process.env.VIEWLY_QUOTA_BYTES||100*1024*1024);
 if(!Number.isSafeInteger(QUOTA)||QUOTA<1)throw Error('Invalid VIEWLY_QUOTA_BYTES');
 const busyOwners=new Set();
 function lock(owner){if(busyOwners.has(owner))fail(409,'Другая операция с проектом ещё выполняется');busyOwners.add(owner);return ()=>busyOwners.delete(owner);}
-async function usage(owner){const r=await query('SELECT COALESCE(SUM(files.stored_bytes),0) n FROM files JOIN projects ON projects.id=files.project WHERE projects.owner=?',owner);return Number(r.n);}
+async function usage(owner){const r=await query('SELECT COALESCE(SUM(files.stored_bytes),0) n FROM files JOIN projects ON projects.id=files.project WHERE projects.owner=?',owner);const images=await query('SELECT COALESCE(SUM(bytes),0) n FROM portfolio_images WHERE owner=?',owner);return Number(r.n)+Number(images.n);}
 async function removeFolder(id){try{await rm(folder(id),{recursive:true,force:true});}catch(e){console.error('Storage cleanup failed for',id,e.code);}}
 const TTL=7*24*3600*1000;
 const secure=process.env.NODE_ENV==='production';
@@ -68,9 +69,9 @@ async function body(req,max=16384){
   for await(const chunk of req){n+=chunk.length;if(n>max)fail(413,'Файл или запрос слишком большой');chunks.push(chunk);}
   return Buffer.concat(chunks);
 }
-async function input(req){
+async function input(req,max=16384){
   if(!String(req.headers['content-type']||'').startsWith('application/json'))fail(415,'Ожидается JSON');
-  try{const b=JSON.parse((await body(req)).toString());if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'Некорректный запрос');return b;}
+  try{const b=JSON.parse((await body(req,max)).toString());if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'Некорректный запрос');return b;}
   catch(e){if(e.status)throw e;fail(400,'Некорректный JSON');}
 }
 function password(p,salt=randomBytes(16).toString('hex')){
@@ -174,6 +175,80 @@ const app=http.createServer(async(req,res)=>{
     if(m==='GET'&&p==='/')return await send(res,path.join(root,'public','index.html'),'text/html; charset=utf-8');
     if(m==='GET'&&p==='/app.js')return await send(res,path.join(root,'public','app.js'),'text/javascript; charset=utf-8');
     if(m==='GET'&&p==='/style.css')return await send(res,path.join(root,'public','style.css'),'text/css; charset=utf-8');
+    if(m==='GET'&&p==='/portfolio.css')return await send(res,path.join(root,'public','portfolio.css'),'text/css; charset=utf-8');
+    if(m==='GET'&&p==='/portfolio.js')return await send(res,path.join(root,'public','portfolio.js'),'text/javascript; charset=utf-8');
+    const publicRoute=/^\/p\/([a-z0-9-]{3,48})(?:\/image\/([a-f0-9-]{36})|\/(lead))?$/.exec(p);
+    if(publicRoute){
+      const [,slug,imageId,lead]=publicRoute;
+      const row=await query('SELECT owner,published FROM portfolios WHERE slug=? AND published IS NOT NULL',slug);
+      if(!row)fail(404,'Портфолио не опубликовано');
+      const profile=JSON.parse(row.published);
+      if(imageId&&m==='GET'){
+        if(!profile.cases.some(c=>c.image===imageId)||!await query('SELECT id FROM portfolio_images WHERE id=? AND owner=?',imageId,row.owner))fail(404,'Изображение не найдено');
+        return await send(res,path.join(folder(imageId),'cover.jpg'),'image/jpeg');
+      }
+      if(lead&&m==='POST'){
+        if(!profile.acceptLeads)fail(404,'Приём заявок отключён');
+        limit('lead:'+ip,6,600000);
+        limit('lead-page:'+row.owner,30,3600000);
+        const b=normalizeLead(await input(req));
+        unlock=lock(row.owner);
+        const latest=await query('SELECT published FROM portfolios WHERE owner=? AND slug=?',row.owner,slug);
+        if(!latest?.published||!JSON.parse(latest.published).acceptLeads)fail(404,'Приём заявок отключён');
+        if(Number((await query('SELECT COUNT(*) n FROM portfolio_leads WHERE owner=?',row.owner)).n)>=200)fail(429,'Приём заявок временно приостановлен');
+        await run('INSERT INTO portfolio_leads(id,owner,name,contact,message,created) VALUES(?,?,?,?,?,?)',randomUUID(),row.owner,b.name,b.contact,b.message,now());
+        return json(res,{ok:true},201);
+      }
+      if(!imageId&&!lead&&m==='GET'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(publicPage(profile));}
+      fail(405,'Метод не поддерживается');
+    }
+    if(p==='/api/portfolio'&&['GET','PUT','DELETE'].includes(m)){
+      const u=await user(req);
+      if(m==='GET'){
+        const row=await query('SELECT slug,draft,published FROM portfolios WHERE owner=?',u.id);
+        return json(res,{draft:row?JSON.parse(row.draft):null,published:!!row?.published,images:await all('SELECT id,bytes FROM portfolio_images WHERE owner=? ORDER BY created DESC',u.id)});
+      }
+      unlock=lock(u.id);
+      if(m==='DELETE'){await run('UPDATE portfolios SET published=NULL WHERE owner=?',u.id);return json(res,{ok:true});}
+      const b=await input(req,96*1024),profile=normalizePortfolio(b);
+      for(const id of new Set(profile.cases.map(c=>c.image).filter(Boolean)))if(!await query('SELECT id FROM portfolio_images WHERE id=? AND owner=?',id,u.id))fail(400,'Обложка не найдена');
+      const current=await query('SELECT slug,published FROM portfolios WHERE owner=?',u.id);
+      if(current?.published&&current.slug!==profile.slug)fail(409,'Сначала снимите сайт с публикации для смены адреса');
+      if(await query('SELECT owner FROM portfolios WHERE slug=? AND owner<>?',profile.slug,u.id))fail(409,'Этот адрес уже занят');
+      const draft=JSON.stringify(profile),published=b.publish===true?draft:current?.published||null;
+      try{if(current)await run('UPDATE portfolios SET slug=?,draft=?,published=?,updated=? WHERE owner=?',profile.slug,draft,published,now(),u.id);
+      else await run('INSERT INTO portfolios(owner,slug,draft,published,updated) VALUES(?,?,?,?,?)',u.id,profile.slug,draft,published,now());}
+      catch(e){if(e.code==='ER_DUP_ENTRY'||String(e.message).includes('UNIQUE constraint failed'))fail(409,'Этот адрес уже занят');throw e;}
+      return json(res,{draft:profile,published:!!published});
+    }
+    if(p==='/api/portfolio/images'&&m==='POST'){
+      const u=await user(req);unlock=lock(u.id);
+      if(rendering>=2)fail(503,'Обработка занята. Повторите позже.');
+      if(Number((await query('SELECT COUNT(*) n FROM portfolio_images WHERE owner=?',u.id)).n)>=24)fail(409,'Максимум 24 обложки');
+      const id=randomUUID(),dir=folder(id);rendering++;
+      try{
+        const bytes=await body(req,5*1024*1024);if(!bytes.length)fail(400,'Пустой файл');
+        await mkdir(dir,{mode:0o700});await writeFile(path.join(dir,'source'),bytes,{mode:0o600});
+        try{await execute(process.env.PYTHON||path.join(root,'.venv','bin','python'),[path.join(root,'portfolio-image.py'),dir],{timeout:20000,maxBuffer:16384});}catch{fail(422,'Выберите статичное изображение PNG, JPEG или WebP');}
+        await rm(path.join(dir,'source'),{force:true});
+        const size=(await stat(path.join(dir,'cover.jpg'))).size;
+        if(await usage(u.id)+size>QUOTA)fail(413,'Недостаточно места в хранилище');
+        await run('INSERT INTO portfolio_images(id,owner,bytes,created) VALUES(?,?,?,?)',id,u.id,size,now());return json(res,{id,bytes:size},201);
+      }catch(e){await removeFolder(id);throw e;}finally{rendering--;}
+    }
+    const coverRoute=/^\/api\/portfolio\/images\/([a-f0-9-]{36})$/.exec(p);
+    if(coverRoute&&['GET','DELETE'].includes(m)){
+      const u=await user(req),id=coverRoute[1];
+      if(m==='DELETE')unlock=lock(u.id);
+      if(!await query('SELECT id FROM portfolio_images WHERE id=? AND owner=?',id,u.id))fail(404,'Обложка не найдена');
+      if(m==='GET')return await send(res,path.join(folder(id),'cover.jpg'),'image/jpeg');
+      const row=await query('SELECT draft,published FROM portfolios WHERE owner=?',u.id);
+      if(row&&[row.draft,row.published].filter(Boolean).some(value=>JSON.parse(value).cases.some(c=>c.image===id)))fail(409,'Сначала удалите обложку из черновика и опубликованного сайта');
+      await run('DELETE FROM portfolio_images WHERE id=? AND owner=?',id,u.id);await removeFolder(id);return json(res,{ok:true});
+    }
+    if(p==='/api/portfolio/leads'&&m==='GET'){const u=await user(req);return json(res,await all('SELECT id,name,contact,message,created FROM portfolio_leads WHERE owner=? ORDER BY created DESC LIMIT 200',u.id));}
+    const leadRoute=/^\/api\/portfolio\/leads\/([a-f0-9-]{36})$/.exec(p);
+    if(leadRoute&&m==='DELETE'){const u=await user(req);unlock=lock(u.id);await run('DELETE FROM portfolio_leads WHERE id=? AND owner=?',leadRoute[1],u.id);return json(res,{ok:true});}
     if(m==='GET'&&p==='/api/health'){await query('SELECT 1 AS ok');return json(res,{ok:true});}
     if(m==='GET'&&p==='/api/capabilities')return json(res,{office:officeMode});
     if(m==='POST'&&(p==='/api/register'||p==='/api/login')){
