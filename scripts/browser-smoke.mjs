@@ -41,6 +41,11 @@ try{
   await page.locator('#newButton').click();await page.locator('#projectForm input[name=title]').fill('Брендинг');await page.locator('#projectForm input[name=client]').fill('Клиент');await page.locator('#projectForm button[type=submit]').click();
   await page.locator('.project h3').filter({hasText:'Брендинг'}).waitFor();
   await page.locator('#projectOnboarding').waitFor({state:'hidden'});
+  await page.setViewportSize({width:390,height:844});await page.locator('#mobileMenu').waitFor();
+  assert.equal(await page.locator('#accountButton').isVisible(),false);await page.locator('#mobileMenu').click();await page.locator('#accountButton').waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'mobile workspace overflows');
+  await page.screenshot({path:'test-artifacts/workspace-mobile.png',fullPage:true,animations:'disabled'});
+  await page.locator('#mobileMenu').click();await page.setViewportSize({width:1440,height:900});
   await page.screenshot({path:'test-artifacts/workspace-desktop.png',fullPage:true,animations:'disabled'});
   await page.locator('#search').fill('нет такого');await page.locator('.empty').waitFor();await page.locator('#search').clear();
   await page.locator('.project > details > summary').click();await page.locator('.dropzone input[type=file]').setInputFiles(path.join(dir,'sample.pdf'));await page.locator('.dropzone button[type=submit], .dropzone > button').click();
