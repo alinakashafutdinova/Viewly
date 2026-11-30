@@ -27,6 +27,29 @@ const TTL=7*24*3600*1000;
 const secure=process.env.NODE_ENV==='production';
 if(secure && !process.env.VIEWLY_ORIGIN) throw Error('VIEWLY_ORIGIN is required in production');
 const execute=promisify(execFile);
+const dockerMode=process.env.VIEWLY_RENDER_DOCKER==='1';
+const officeMode=dockerMode||process.env.VIEWLY_OFFICE==='1';
+function uploadOptions(req,proj,name){
+  const quality=req.headers['x-viewly-quality']||'standard',opacity=req.headers['x-viewly-opacity']||'standard';
+  if(!['compact','standard','detail'].includes(quality)||!['soft','standard','strong'].includes(opacity))fail(400,'Некорректные настройки превью');
+  let label;try{label=decodeURIComponent(String(req.headers['x-viewly-watermark']??encodeURIComponent(proj.client.slice(0,60))));}catch{fail(400,'Некорректный водяной знак');}
+  if(label.length>60||/[\x00-\x1f\x7f]/.test(label))fail(400,'Водяной знак: до 60 символов без переносов');
+  const extension=path.extname(name).toLowerCase();
+  if(!['.pdf','.png','.jpg','.jpeg','.webp','.docx','.pptx'].includes(extension))fail(415,'Формат файла не поддерживается');
+  const office=['.docx','.pptx'].includes(extension);
+  if(office&&!officeMode)fail(503,'Для Word и PowerPoint включите Docker-конвертер (см. README)');
+  return {quality,opacity,label,extension,office};
+}
+async function renderFile(dir,reference,settings){
+  const args=[dir,reference,JSON.stringify(settings)];
+  if(!dockerMode&&!settings.office){
+    await execute(process.env.PYTHON||path.join(root,'.venv','bin','python'),[path.join(root,'renderer.py'),...args],{timeout:45000,maxBuffer:16384});return;
+  }
+  const name='viewly-render-'+randomUUID();
+  try{
+    await execute('docker',['run','--rm','--name',name,'--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--memory','768m','--cpus','1','--pids-limit','128','--tmpfs','/tmp:rw,nosuid,nodev,size=256m','--user',String(process.getuid?.()??1000)+':'+String(process.getgid?.()??1000),'--mount','type=bind,source='+dir+',target=/work','--env','HOME=/tmp','--env','VIEWLY_SANDBOX=1','viewly-renderer:0.4','/work',reference,JSON.stringify(settings)],{timeout:65000,maxBuffer:32768});
+  }finally{await execute('docker',['rm','-f',name],{timeout:10000,maxBuffer:4096}).catch(()=>{});}
+}
 let rendering=0;
 const attempts=new Map();
 function limit(key,cap,window=60000){
@@ -109,6 +132,7 @@ const app=http.createServer(async(req,res)=>{
     if(m==='GET'&&p==='/app.js')return await send(res,path.join(root,'public','app.js'),'text/javascript; charset=utf-8');
     if(m==='GET'&&p==='/style.css')return await send(res,path.join(root,'public','style.css'),'text/css; charset=utf-8');
     if(m==='GET'&&p==='/api/health'){await query('SELECT 1 AS ok');return json(res,{ok:true});}
+    if(m==='GET'&&p==='/api/capabilities')return json(res,{office:officeMode});
     if(m==='POST'&&(p==='/api/register'||p==='/api/login')){
       limit('auth:'+ip,12,300000);
       const b=await input(req),email=text(b.email,254).toLowerCase(),pass=b.password;
@@ -183,6 +207,7 @@ const app=http.createServer(async(req,res)=>{
       if((await query('SELECT count(*) n FROM files WHERE project=?',proj.id)).n>=20)fail(409,'Максимум 20 файлов');
       let name;try{name=text(decodeURIComponent(String(req.headers['x-file-name']||'')),200);}catch(e){if(e.status)throw e;fail(400,'Некорректное имя файла');}
       if(/[\x00-\x1f\/\\]/.test(name))fail(400,'Недопустимое имя файла');
+      const settings=uploadOptions(req,proj,name);
       const id=randomUUID(),dir=folder(id);
       rendering++;
       try{
@@ -192,11 +217,11 @@ const app=http.createServer(async(req,res)=>{
         await writeFile(path.join(dir,'original'),bytes,{mode:0o600});
         let pages;
         try{
-          await execute(process.env.PYTHON||path.join(root,'.venv','bin','python'),[path.join(root,'renderer.py'),dir,proj.id.slice(0,8)],{timeout:45000,maxBuffer:16384});
+          await renderFile(dir,proj.id.slice(0,8),settings);
           const rendered=(await readdir(dir)).filter(n=>/^[1-9][0-9]*\.jpg$/.test(n));
           pages=rendered.length;
           if(!Array.from({length:pages},(_,i)=>String(i+1)+'.jpg').every(n=>rendered.includes(n)))throw Error('Missing pages');
-        }catch{fail(422,'Не удалось обработать файл. Поддерживаются PDF, PNG и JPEG.');}
+        }catch{fail(422,'Не удалось обработать файл: формат, ограничения документа или ошибка конвертера.');}
         if(!Number.isInteger(pages)||pages<1||pages>30)fail(422,'Некорректное количество страниц');
         if((await query('SELECT count(*) n FROM files WHERE project=?',proj.id)).n>=20)fail(409,'Максимум 20 файлов');
         let stored=0;for(const entry of await readdir(dir))stored+=(await stat(path.join(dir,entry))).size;
