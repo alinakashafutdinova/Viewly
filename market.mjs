@@ -124,7 +124,7 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
    const offers=r.owner===u.id?await all('SELECT f.worker,f.message,f.created,p.name FROM market_offers f JOIN market_profiles p ON p.owner=f.worker WHERE f.order_id=? AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=f.worker) ORDER BY f.created DESC LIMIT 100',id):[];
    const offered=!!await query('SELECT worker FROM market_offers WHERE order_id=? AND worker=?',id,u.id);
    const reviewed=!!await query('SELECT author FROM market_reviews WHERE order_id=? AND author=?',id,u.id);
-   json(res,{...await card(r,u),offers,offered,reviewed});return true;
+   json(res,{...await card(r,u),offers,offered,reviewed,viewer_id:u.id});return true;
   }
   if(m!=='POST'||!action||image)fail(405,'Метод не поддерживается');
   const releaseOwner=lock(u.id);let releaseOrder;
