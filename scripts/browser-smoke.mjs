@@ -160,5 +160,24 @@ try{
   await page.getByRole('button',{name:'Отменить запрос',exact:true}).click();
   await page.getByRole('button',{name:'Запросить Pro',exact:true}).waitFor();
   await page.locator('#billingDialog [data-close=billingDialog]').click();
+  assert.equal(await page.locator('#adminButton').isVisible(),false);
+  const targetContext=await browser.newContext();
+  const targetRegister=await targetContext.request.post(origin+'/api/register',{data:{email:'target@example.test',password:'Target-password-123'}});
+  assert.equal(targetRegister.status(),200);
+  execFileSync(process.execPath,['scripts/admin-role.mjs','grant','browser@example.test'],{env:{...process.env,DATABASE_URL:'',VIEWLY_DATA:dir,NODE_ENV:'test'}});
+  const adminLogin=await owner.request.post(origin+'/api/login',{data:{email:'browser@example.test',password:'Browser-password-123'}});
+  assert.equal(adminLogin.status(),200);
+  await page.reload();await page.locator('#adminButton').click();
+  await page.locator('#adminPanel').waitFor();
+  await page.locator('#adminSearch').fill('target@example.test');await page.locator('#adminSearchForm button[type=submit]').click();
+  const target=page.locator('.admin-user').filter({hasText:'target@example.test'});await target.waitFor();
+  await target.getByRole('button',{name:'Изменить тариф',exact:true}).click();
+  await page.locator('#adminActionForm select[name=plan]').selectOption('pro');
+  await page.locator('#adminActionForm input[name=password]').fill('Browser-password-123');
+  await page.locator('#adminActionForm button[type=submit]').click();
+  await target.getByText('Pro',{exact:true}).waitFor();
+  await page.locator('#adminAudit').getByText('Изменение тарифа',{exact:true}).waitFor();
+  const targetMe=await(await targetContext.request.get(origin+'/api/me')).json();assert.equal(targetMe.plan.id,'pro');
+  await targetContext.close();
   assert.deepEqual(errors,[]);console.log('Browser smoke passed: landing, theme, auth, project, search, PDF upload, viewer, link, mobile, release, revoke');
 }finally{await browser?.close();if(child.exitCode===null&&child.signalCode===null){const exited=once(child,'exit');child.kill();await exited;}await rm(dir,{recursive:true,force:true});}
