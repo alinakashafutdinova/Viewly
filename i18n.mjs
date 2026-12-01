@@ -725,6 +725,7 @@ Object.assign(messages,{
   "Открыть тестовые сборки на GitHub ↗": "Open test builds on GitHub ↗",
   "Файлы без подписи издателя. Не отключайте системные проверки безопасности. Сборки доступны только после успешного выполнения workflow.": "Files are unsigned. Do not disable system security checks. Builds are available only after the workflow succeeds."
 });
+Object.assign(messages,{'Открыть мобильные сборки ↗':'Open mobile builds ↗','Перейти на биржу?':'Go to marketplace?'});
 export const translate=(value,lang='ru')=>{
   if(lang==='ru'||typeof value!=='string')return value;
   const dict=Object.hasOwn(dictionaries,lang)?dictionaries[lang]:null;return dict&&Object.hasOwn(dict,value)?dict[value]:Object.hasOwn(messages,value)?messages[value]:value;

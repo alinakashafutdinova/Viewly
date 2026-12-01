@@ -106,7 +106,11 @@ try{
   assert.equal(await page.locator('#accountButton').isVisible(),false);await page.locator('#mobileMenu').click();await page.locator('#accountButton').waitFor();
   const overflow=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.right>innerWidth+2&&!e.closest('.sidebar nav,.workspace-nav,.crm-board,.calendar-scroll,.viewer-canvas');}).slice(0,12).map(e=>[e.tagName,e.id,e.className])}));assert.ok(overflow.scrollWidth<=overflow.width+1,'mobile workspace overflows: '+JSON.stringify(overflow));
   await page.screenshot({path:'test-artifacts/workspace-mobile.png',fullPage:true,animations:'disabled'});
-  await page.locator('#mobileMenu').click();await page.setViewportSize({width:1440,height:900});
+  await page.locator('#mobileMenu').click();
+  assert.equal(await page.locator('#workspaceNav').evaluate(e=>getComputedStyle(e).position),'fixed');
+  await page.locator('#mobileMessages').click();await page.locator('#marketChats').waitFor();assert.equal(await page.locator('#mobileMessages').getAttribute('aria-current'),'page');
+  await page.locator('#workspaceHome').click();await page.locator('#dashboard').waitFor();assert.equal(await page.locator('#workspaceHome').getAttribute('aria-current'),'page');
+  await page.setViewportSize({width:1440,height:900});
   await page.screenshot({path:'test-artifacts/workspace-desktop.png',fullPage:true,animations:'disabled'});
   await page.locator('#search').fill('нет такого');await page.locator('.empty').waitFor();await page.locator('#search').clear();
   await page.locator('.project > details > summary').click();await page.locator('.dropzone input[type=file]').setInputFiles(path.join(dir,'sample.pdf'));await page.locator('.dropzone button[type=submit], .dropzone > button').click();

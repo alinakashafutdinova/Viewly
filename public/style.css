@@ -71,3 +71,20 @@ main,.workspace,.workspace-main,.sidebar,.crm-layout,.portfolio-editor,.admin-la
 .language-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.language-choices button{min-height:44px;text-align:start}.language-choices button[aria-pressed=true]{background:var(--soft);border-color:var(--accent);color:var(--accent)}html[dir=rtl] input[type=email],html[dir=rtl] input[type=url],html[dir=rtl] input[type=password],html[dir=rtl] input[type=number]{direction:ltr}html[dir=rtl] .viewer-canvas,html[dir=rtl] .image-stage{direction:ltr}.top-actions button{white-space:normal}
 
 .desktop-platforms{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;margin:16px 0}.desktop-platforms article{border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}.desktop-platforms h3{margin:0 0 8px;font-size:17px}.desktop-platforms p{font-size:12px;margin:0;color:var(--muted)}
+
+/* Mobile workspace navigation, safe areas and touch targets. */
+.nav-icon,.workspace-nav .mobile-only{display:none}
+@media(max-width:700px){
+ body[data-workspace=yes]{padding-bottom:calc(78px + env(safe-area-inset-bottom,0px))}
+ .topbar{padding-top:max(10px,env(safe-area-inset-top,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+ .workspace-nav:not([hidden]){position:fixed;z-index:25;inset:auto 0 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;overflow:visible;padding:6px max(5px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(5px,env(safe-area-inset-left,0px));border-top:1px solid var(--line);border-bottom:0;background:var(--surface);box-shadow:0 -8px 24px #221e2e0c}
+ .workspace-nav button,.workspace-nav .mobile-only{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;min-width:0;min-height:60px;padding:5px 1px;white-space:normal;font-size:10px;line-height:1.15;text-align:center;border-radius:12px}
+ .workspace-nav button span{overflow-wrap:anywhere;max-width:100%}.workspace-nav .nav-icon{display:block;width:23px;height:23px;flex:none}.workspace-nav-note{display:none}
+ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px!important;max-width:100%}
+ .market-layout .dash-heading{align-items:flex-start;flex-direction:column}.market-layout .dash-heading .actions{width:100%}.market-layout .dash-heading .actions button{flex:1;min-height:44px}
+ .market-nav .module-tabs{scrollbar-width:thin;max-width:100%;padding-bottom:4px}.market-nav .module-tabs button,.market-card button,.market-search button{min-height:44px}
+ .market-chat-dialog[open]{margin:0;inset:0;width:100%;max-width:none;height:100dvh;max-height:100dvh;border-radius:0;padding:max(16px,env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:10px;overflow:auto}
+ .market-chat-dialog .dialog-heading{flex:none}.market-chat-dialog .chat-messages{flex:1;min-height:90px;max-height:none;overscroll-behavior:contain}.market-chat-dialog #marketChatForm{flex:none;grid-template-columns:minmax(0,1fr) auto;align-items:end}.market-chat-dialog #marketChatForm label{margin:0}.market-chat-dialog #marketChatForm button{min-height:44px}.chat-bubble{max-width:90%}
+ #marketOrderDialog,#marketProfileDialog,#notificationSettingsDialog{max-height:calc(100dvh - 24px);overscroll-behavior:contain}
+}
+@media(prefers-reduced-motion:reduce){.workspace-nav button{transition:none}}
