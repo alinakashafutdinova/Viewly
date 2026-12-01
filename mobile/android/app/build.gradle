@@ -1,0 +1,26 @@
+plugins { id 'com.android.application' version '8.13.0' }
+def configured = System.getenv('VIEWLY_MOBILE_ORIGIN') ?: 'https://viewly.invalid'
+def uri = new URI(configured)
+if(uri.scheme != 'https' || !uri.host || uri.userInfo || uri.query || uri.fragment || !(uri.path in ['', '/'])) throw new GradleException('VIEWLY_MOBILE_ORIGIN must be an HTTPS origin')
+def endpoint = configured.replaceAll('/+$','')
+android {
+ namespace 'app.viewly.mobile'
+ compileSdk 36
+ defaultConfig {
+  applicationId 'app.viewly.mobile'
+  minSdk 26
+  targetSdk 36
+  versionCode 807
+  versionName '0.8.7'
+  buildConfigField 'String', 'SERVER_ORIGIN', '"'+endpoint+'"'
+ }
+ buildFeatures { buildConfig true }
+ buildTypes {
+  debug {
+   applicationIdSuffix '.debug'
+   if(!System.getenv('VIEWLY_MOBILE_ORIGIN')) buildConfigField 'String', 'SERVER_ORIGIN', '"http://10.0.2.2:3000"'
+  }
+  release { minifyEnabled false }
+ }
+ compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
