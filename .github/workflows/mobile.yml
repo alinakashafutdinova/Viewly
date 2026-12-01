@@ -27,8 +27,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;35.0.0"
       - run: gradle :app:assembleDebug :app:bundleRelease :app:lintDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
@@ -48,6 +49,16 @@ jobs:
       - run: brew install xcodegen
       - run: python3 configure.py && xcodegen generate
       - run: xcodebuild -project Viewly.xcodeproj -scheme Viewly -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -xcconfig Generated/Viewly.xcconfig -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Validate embedded server configuration
+        run: |
+          python3 - <<'PY'
+          import os, plistlib, urllib.parse
+          with open("build/Build/Products/Debug-iphonesimulator/Viewly.app/Info.plist", "rb") as f:
+              info = plistlib.load(f)
+          expected = os.environ.get("VIEWLY_MOBILE_ORIGIN") or "https://viewly.invalid"
+          assert info["ViewlyOrigin"] == expected.rstrip("/"), info["ViewlyOrigin"]
+          assert info["WKAppBoundDomains"] == [urllib.parse.urlsplit(expected).hostname]
+          PY
       - run: ditto -c -k --keepParent build/Build/Products/Debug-iphonesimulator/Viewly.app Viewly-iOS-simulator.zip
       - uses: actions/upload-artifact@v4
         with:
