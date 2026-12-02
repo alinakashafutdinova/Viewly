@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,stat} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import {scryptSync} from 'node:crypto';
@@ -21,9 +21,12 @@ test('demo seed is isolated and repeatable, with usable local accounts',async()=
   execFileSync(process.execPath,args,{env});execFileSync(process.execPath,args,{env});
   const db=new DatabaseSync(path.join(dir,'viewly.sqlite'));
   try{
-   assert.equal(Number(db.prepare("SELECT COUNT(*) n FROM market_orders WHERE title LIKE '%DEMO'").get().n),15);
+   assert.equal(Number(db.prepare("SELECT COUNT(*) n FROM market_orders WHERE title LIKE '%DEMO'").get().n),34);
    assert.equal(Number(db.prepare('SELECT COUNT(*) n FROM market_profiles WHERE available=1').get().n),16);
-   assert.equal(Number(db.prepare("SELECT COUNT(*) n FROM market_orders WHERE status='open'").get().n),15);
+   assert.equal(Number(db.prepare("SELECT COUNT(*) n FROM market_orders WHERE status='open'").get().n),16);
+   assert.equal(Number(db.prepare('SELECT COUNT(*) n FROM portfolios WHERE published IS NOT NULL').get().n),16);
+   assert.equal(Number(db.prepare('SELECT COUNT(*) n FROM market_reviews').get().n),32);
+   const image=db.prepare('SELECT id,bytes FROM portfolio_images LIMIT 1').get();assert.equal((await stat(path.join(dir,image.id,'cover.jpg'))).size,Number(image.bytes));
    const user=db.prepare('SELECT password FROM users WHERE email=?').get('customer@viewly.demo.invalid');
    const [salt,hash]=user.password.split(':');assert.equal(scryptSync('ViewlyDemo2026!',salt,64).toString('hex'),hash);
    const other=db.prepare('SELECT password FROM users WHERE email=?').get('worker0@viewly.demo.invalid');

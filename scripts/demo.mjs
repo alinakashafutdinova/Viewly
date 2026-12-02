@@ -2,7 +2,9 @@ import {openDatabase} from '../db.mjs';
 import {RULES_VERSION} from '../market.mjs';
 import {categories} from '../service-catalog.mjs';
 import {randomBytes,scryptSync,createHash} from 'node:crypto';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,stat} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import {normalizePortfolio} from '../portfolio.mjs';
 import {spawn} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -39,20 +41,57 @@ async function account(key,name,specialty,headline,skills,available,email){
  ['INSERT INTO market_profile_details(owner,headline,skills,languages,experience,rate,currency,availability,avatar,cover) VALUES(?,?,?,?,?,?,?,?,?,?)',owner,headline+' · DEMO',JSON.stringify(skills.split(', ')),JSON.stringify(['ru']),3,250000,'RUB','available','','']
  ]);return owner;
 }
+
+async function demoPortfolio(worker,i,row){
+ if(await db.query('SELECT owner FROM portfolios WHERE owner=?',worker))return;
+ const [specialty,task,name,headline,skills,title,budget,description]=row,images=[];
+ for(let variant=0;variant<2;variant++){
+  const image=id('portfolio-art-'+i+'-'+variant),dest=path.join(data,image,'cover.jpg');
+  if(!await db.query('SELECT id FROM portfolio_images WHERE id=?',image)){
+   const python=process.env.PYTHON||path.join(root,'.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python');
+   execFileSync(python,[path.join(root,'scripts','demo-art.py'),String(i),String(variant),dest]);
+   const bytes=(await stat(dest)).size;
+   await db.run('INSERT INTO portfolio_images(id,owner,bytes,created) VALUES(?,?,?,?)',image,worker,bytes,now+variant);
+  }
+  images.push(image);
+ }
+ const portfolio=normalizePortfolio({slug:'demo-specialist-'+i,name:name+' · DEMO',role:headline,bio:'Вымышленное демонстрационное портфолио. Все работы — условные иллюстрации для тестирования интерфейса.',theme:['editorial','studio','noir','gallery','type'][i%5],accent:['violet','rose','sage','blue'][i%4],acceptLeads:false,language:'ru',avatar:'',cases:[{key:'concept-one',title:title+' · Концепция',category:headline,description:'Демонстрационная концепция: '+description,image:images[0],gallery:[images[1]]},{key:'concept-two',title:'Второй вариант · DEMO',category:headline,description:'Альтернативное визуальное направление. Не является реальной клиентской работой.',image:images[1],gallery:[]}],services:[{title:headline,price:'от '+budget+' ₽',description:'Пример услуги для демонстрации каталога.'}],links:[]});
+ const json=JSON.stringify(portfolio);
+ await db.transaction([['INSERT INTO portfolios(owner,slug,draft,published,updated) VALUES(?,?,?,?,?)',worker,portfolio.slug,json,json,now],['UPDATE market_profile_details SET rate=?,experience=? WHERE owner=?',budget*100,1+i%9,worker]]);
+}
+async function exampleOrder(key,owner,worker,row,status){
+ const order=id(key);if(await db.query('SELECT id FROM market_orders WHERE id=?',order))return;
+ const [specialty,task,name,headline,skills,title,budget,description]=row;
+ const date=new Date(now+(status==='completed'?-7:10)*86400000).toISOString().slice(0,10),created=now-(status==='completed'?12:1)*86400000;
+ const stm=[['INSERT INTO market_orders(id,owner,worker,title,specialty,task,description,deadline,currency,budget,images,status,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',order,owner,status==='open'?null:worker,title+' · DEMO',specialty,task,'Вымышленный сценарий. '+description,date,'RUB',budget*100,'[]',status,created],['INSERT INTO market_offers(order_id,worker,message,created) VALUES(?,?,?,?)',order,worker,'Здравствуйте! Готов обсудить задачу. Это демонстрационный отклик.',created+1000],['INSERT INTO market_messages(id,order_id,worker,author,message,created) VALUES(?,?,?,?,?,?)',id(key+'-message'),order,worker,worker,'Добрый день! Можем уточнить детали проекта? (DEMO)',created+2000]];
+ if(status==='completed'){
+  stm.push(['INSERT INTO market_reviews(order_id,author,target,rating,message,created) VALUES(?,?,?,?,?,?)',order,owner,worker,4+Number(key.length%2===0),'DEMO: Задача выполнена, результат согласован. Пример вымышленного отзыва.',now-6*86400000]);
+  stm.push(['INSERT INTO market_reviews(order_id,author,target,rating,message,created) VALUES(?,?,?,?,?,?)',order,worker,owner,5,'DEMO: Понятное задание и своевременная обратная связь.',now-6*86400000]);
+ }
+ await db.transaction(stm);
+}
+
 try{
- await account('customer-login','Тестовый заказчик','other','Заказчик','Тестирование',false,'customer@viewly.demo.invalid');
- await account('worker-login','Тестовый исполнитель','design','Дизайнер','Figma, PowerPoint',true,'specialist@viewly.demo.invalid');
+ const demoCustomer=await account('customer-login','Тестовый заказчик','other','Заказчик','Тестирование',false,'customer@viewly.demo.invalid');
+ const demoWorker=await account('worker-login','Тестовый исполнитель','design','Дизайнер','Figma, PowerPoint',true,'specialist@viewly.demo.invalid');
  for(const [i,row] of sample.entries()){
   const [specialty,task,name,headline,skills,title,budget,description]=row;
   if(!categories[specialty]?.includes(task))throw Error('Invalid demo category');
-  await account('worker-'+i,name,specialty,headline,skills,true,'worker'+i+'@viewly.demo.invalid');
+  const worker=await account('worker-'+i,name,specialty,headline,skills,true,'worker'+i+'@viewly.demo.invalid');
+  await demoPortfolio(worker,i,row);
   const owner=await account('customer-'+i,'Демо-клиент '+(i+1),'other','Заказчик','Тестирование',false,'client'+i+'@viewly.demo.invalid');
+  await exampleOrder('history-'+i,owner,worker,row,'completed');
   const order=id('order-'+i);if(await db.query('SELECT id FROM market_orders WHERE id=?',order))continue;
   const deadline=new Date(now+(i%10+5)*86400000).toISOString().slice(0,10);
   await db.run('INSERT INTO market_orders(id,owner,worker,title,specialty,task,description,deadline,currency,budget,images,status,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',order,owner,null,title+' · DEMO',specialty,task,'Демонстрационный заказ, не реальная заявка. '+description,deadline,'RUB',budget*100,'[]','open',now-i*60000);
  }
+ await demoPortfolio(demoWorker,15,['design','presentation','Тестовый исполнитель',...sample[0].slice(3)]);
+ await exampleOrder('customer-open',demoCustomer,id('worker-0'),sample[0],'open');
+ await exampleOrder('customer-active',demoCustomer,id('worker-1'),sample[1],'active');
+ await exampleOrder('worker-active',id('customer-2'),demoWorker,sample[2],'active');
+ await exampleOrder('worker-complete',id('customer-3'),demoWorker,sample[3],'completed');
 }finally{await db.close();}
-console.log('DEMO: отдельная локальная база, 15 примеров заказов.\nЗаказчик: customer@viewly.demo.invalid\nИсполнитель: specialist@viewly.demo.invalid\nПароль: ViewlyDemo2026!\nhttp://127.0.0.1:3000');
+console.log('DEMO: отдельная локальная база, 34 примера заказов, 16 портфолио.\nЗаказчик: customer@viewly.demo.invalid\nИсполнитель: specialist@viewly.demo.invalid\nПароль: ViewlyDemo2026!\nhttp://127.0.0.1:3000');
 if(seedOnly)process.exit(0);
 const child=spawn(process.execPath,['server.mjs'],{cwd:root,stdio:'inherit',env:{...process.env,DATABASE_URL:'',VIEWLY_DATA:data,HOST:'127.0.0.1',PORT:'3000',NODE_ENV:'development',VIEWLY_DEMO:'1',VIEWLY_MAIL_MODE:'',VIEWLY_ORIGIN:'http://127.0.0.1:3000'}});
 for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>child.kill(signal));
