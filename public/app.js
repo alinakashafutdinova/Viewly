@@ -531,6 +531,7 @@ function discover(mode){
 }
 for(const b of document.querySelectorAll('[data-discover]'))b.onclick=()=>discover(b.dataset.discover);
 for(const b of document.querySelectorAll('[data-discover-jump]'))b.onclick=()=>{discover(b.dataset.discoverJump);$('#discover').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});$('#discover').querySelector('[aria-pressed=true]').focus({preventScroll:true});};
+for(const b of document.querySelectorAll('[data-go]'))b.onclick=()=>$('#'+b.dataset.go).click();
 let installPrompt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('#installApp').hidden=false;});
 $('#installApp').onclick=async()=>{if(!installPrompt)return;const event=installPrompt;installPrompt=null;$('#installApp').hidden=true;try{await event.prompt();await event.userChoice;}catch(e){notice(e.message);}};

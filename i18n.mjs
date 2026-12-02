@@ -756,6 +756,7 @@ Object.assign(messages,{
   "Публикуйте задания, находите специалистов, обсуждайте условия и формируйте репутацию.": "Post jobs, find specialists, discuss terms and build your reputation.",
   "Изучить биржу ↗": "Explore marketplace ↗"
 });
+Object.assign(messages,{'Что будем делать?':'What will you do next?','Перейдите к следующему шагу.':'Take the next step.','Открыть биржу':'Open marketplace','Редактор портфолио':'Portfolio editor','Вести клиентов':'Manage clients','Сделки и финансы':'Deals and finances'});
 export const translate=(value,lang='ru')=>{
   if(lang==='ru'||typeof value!=='string')return value;
   const dict=Object.hasOwn(dictionaries,lang)?dictionaries[lang]:null;return dict&&Object.hasOwn(dict,value)?dict[value]:Object.hasOwn(messages,value)?messages[value]:value;

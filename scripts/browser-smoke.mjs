@@ -55,7 +55,7 @@ try{
   const outbox=path.join(dir,'mail-outbox');const mail=JSON.parse(await readFile(path.join(outbox,(await readdir(outbox))[0]),'utf8'));
   const confirmPage=await owner.newPage();await confirmPage.goto(mail.link);await confirmPage.locator('#confirmEmailLink').click();await confirmPage.locator('#recoveryResult').filter({hasText:'Почта подтверждена'}).waitFor();await confirmPage.close();
   await page.reload();await page.locator('#dashboard').waitFor();assert.equal(await page.locator('#verifyBanner').isVisible(),false);
-  await page.locator('#marketButton').click();await page.locator('#marketPanel').waitFor();
+  await page.locator('[data-go=marketButton]').click();await page.locator('#marketPanel').waitFor();
   await page.locator('[data-market-view=smart]').click();await page.locator('#smartNotices').getByRole('button',{name:'Настроить подборку и уведомления'}).click();
   await page.locator('#notificationSettingsForm select[name=match]').selectOption('daily');
   await page.locator('#notificationSettingsForm select[name=specialty]').selectOption('design');
