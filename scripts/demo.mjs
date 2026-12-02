@@ -7,12 +7,12 @@ import {spawn} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 if(process.env.NODE_ENV==='production')throw Error('Demo is local only');
-const root=path.dirname(path.dirname(fileURLToPath(import.meta.url))),data=path.join(root,'data','demo');
+const root=path.dirname(path.dirname(fileURLToPath(import.meta.url))),seedOnly=process.argv.includes('--seed-only'),data=seedOnly&&process.env.NODE_ENV==='test'&&process.env.VIEWLY_DEMO_TEST_DIR?path.resolve(process.env.VIEWLY_DEMO_TEST_DIR):path.join(root,'data','demo');
 delete process.env.DATABASE_URL;
 await mkdir(data,{recursive:true,mode:0o700});
 const db=await openDatabase(data);
 const id=key=>{const x=createHash('sha256').update('viewly-demo-v1:'+key).digest('hex').slice(0,32);return x.slice(0,8)+'-'+x.slice(8,12)+'-4'+x.slice(13,16)+'-8'+x.slice(17,20)+'-'+x.slice(20);};
-const password=()=>{const salt=randomBytes(16).toString('hex');return salt+':'+scryptSync('ViewlyDemo2026!',salt,64).toString('hex');};
+const password=known=>{const salt=randomBytes(16).toString('hex');return salt+':'+scryptSync(known?'ViewlyDemo2026!':randomBytes(32).toString('base64url'),salt,64).toString('hex');};
 const now=Date.now(),accounts=[];
 const sample=[
 ['design','presentation','Анна','Дизайнер презентаций','Figma, PowerPoint, айдентика','Редизайн презентации кофейни, 12 слайдов',6500,'Есть готовые тексты и логотип. Нужен аккуратный редизайн и PowerPoint.'],
@@ -34,7 +34,7 @@ const sample=[
 async function account(key,name,specialty,headline,skills,available,email){
  const owner=id(key);if(await db.query('SELECT id FROM users WHERE id=?',owner))return owner;
  await db.transaction([
- ['INSERT INTO users(id,email,password,registered_at,verified_at) VALUES(?,?,?,?,?)',owner,email,password(),now,now],
+ ['INSERT INTO users(id,email,password,registered_at,verified_at) VALUES(?,?,?,?,?)',owner,email,password(key.endsWith('-login')),now,now],
  ['INSERT INTO market_profiles(owner,name,specialty,bio,rules_version,accepted,available) VALUES(?,?,?,?,?,?,?)',owner,name+' · DEMO',specialty,'Вымышленный тестовый профиль. '+headline+'. Навыки: '+skills,RULES_VERSION,now,Number(available)],
  ['INSERT INTO market_profile_details(owner,headline,skills,languages,experience,rate,currency,availability,avatar,cover) VALUES(?,?,?,?,?,?,?,?,?,?)',owner,headline+' · DEMO',JSON.stringify(skills.split(', ')),JSON.stringify(['ru']),3,250000,'RUB','available','','']
  ]);return owner;
@@ -53,6 +53,7 @@ try{
  }
 }finally{await db.close();}
 console.log('DEMO: отдельная локальная база, 15 примеров заказов.\nЗаказчик: customer@viewly.demo.invalid\nИсполнитель: specialist@viewly.demo.invalid\nПароль: ViewlyDemo2026!\nhttp://127.0.0.1:3000');
+if(seedOnly)process.exit(0);
 const child=spawn(process.execPath,['server.mjs'],{cwd:root,stdio:'inherit',env:{...process.env,DATABASE_URL:'',VIEWLY_DATA:data,HOST:'127.0.0.1',PORT:'3000',NODE_ENV:'development',VIEWLY_DEMO:'1',VIEWLY_MAIL_MODE:'',VIEWLY_ORIGIN:'http://127.0.0.1:3000'}});
 for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>child.kill(signal));
 child.on('exit',code=>{process.exitCode=code||0;});

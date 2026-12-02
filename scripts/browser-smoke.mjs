@@ -106,7 +106,7 @@ try{
   await page.locator('#marketChatMessages .chat-bubble').filter({hasText:'Hello customer'}).getByRole('button',{name:'Пожаловаться',exact:true}).click();
   await page.locator('#marketReportForm textarea').fill('Browser moderation test');await page.locator('#marketReportForm button[type=submit]').click();await page.locator('#marketReportDialog').waitFor({state:'hidden'});
   await page.locator('#marketChatDialog [data-close=marketChatDialog]').click();
-  await page.locator('[data-market-view=reports]').click();await page.locator('#marketReports').getByText('На рассмотрении',{exact:true}).waitFor();
+  await page.locator('#marketMore summary').click();await page.locator('[data-market-view=reports]').click();await page.locator('#marketReports').getByText('На рассмотрении',{exact:true}).waitFor();
   await chatContext.close();
   await page.locator('#workspaceHome').click();
   await page.locator('#projectOnboarding').waitFor();
