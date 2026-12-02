@@ -31,6 +31,13 @@ jobs:
         with:
           packages: "platform-tools platforms;android-36 build-tools;35.0.0"
       - run: gradle :app:assembleDebug :app:bundleRelease :app:lintDebug --no-daemon
+      - name: Save Android lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: viewly-android-lint
+          path: mobile/android/app/build/reports/lint-results-debug.*
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: viewly-android-preview

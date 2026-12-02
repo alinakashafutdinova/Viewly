@@ -1,5 +1,7 @@
 package app.viewly.mobile;
 import android.app.*;
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
 import android.content.*;
 import android.graphics.Color;
 import android.net.Uri;
@@ -10,7 +12,7 @@ import android.widget.*;
 import java.util.ArrayList;
 import java.util.Locale;
 
-public class MainActivity extends Activity {
+public class MainActivity extends ComponentActivity {
  private WebView web;
  private ValueCallback<Uri[]> chooser;
  private final Uri origin=Uri.parse(BuildConfig.SERVER_ORIGIN);
@@ -47,6 +49,7 @@ public class MainActivity extends Activity {
    }
   });
   web.setDownloadListener((url,ua,disposition,mime,length)->{Toast.makeText(this,tr("Для скачивания оригиналов откройте Viewly в браузере.","Open Viewly in a browser to download originals."),Toast.LENGTH_LONG).show();});
+  getOnBackPressedDispatcher().addCallback(this,new OnBackPressedCallback(true){@Override public void handleOnBackPressed(){if(web.canGoBack())web.goBack();else {setEnabled(false);getOnBackPressedDispatcher().onBackPressed();}}});
   if(b==null||web.restoreState(b)==null)web.loadUrl(BuildConfig.SERVER_ORIGIN);
  }
  @Override protected void onActivityResult(int request,int result,Intent data){
@@ -55,6 +58,6 @@ public class MainActivity extends Activity {
   chooser.onReceiveValue(uris.isEmpty()?null:uris.toArray(new Uri[0]));chooser=null;
  }
  @Override protected void onSaveInstanceState(Bundle b){web.saveState(b);super.onSaveInstanceState(b);}
- @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
+
  @Override protected void onDestroy(){if(chooser!=null)chooser.onReceiveValue(null);chooser=null;if(web!=null){web.stopLoading();web.destroy();}super.onDestroy();}
 }
