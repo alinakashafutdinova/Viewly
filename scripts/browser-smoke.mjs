@@ -85,6 +85,11 @@ try{
   const marketRules=await(await chatContext.request.get(origin+'/api/market/rules')).json();
   assert.equal((await chatContext.request.put(origin+'/api/market/profile',{data:{name:'Chat Worker',specialty:'design',bio:'Portfolio',available:true,accept:true,version:marketRules.version}})).status(),200);
   const catalog=await(await chatContext.request.get(origin+'/api/market/orders')).json();const browserOrder=catalog.find(x=>x.title==='Browser test order');assert.ok(browserOrder);
+  assert.ok((await(await page.request.get(origin+'/api/market/orders?mine=1&role=customer')).json()).some(x=>x.id===browserOrder.id));
+  assert.ok(!(await(await page.request.get(origin+'/api/market/orders?mine=1&role=specialist')).json()).some(x=>x.id===browserOrder.id));
+  assert.ok(!(await(await page.request.get(origin+'/api/market/orders?role=specialist')).json()).some(x=>x.id===browserOrder.id));
+  assert.ok((await(await chatContext.request.get(origin+'/api/market/orders?role=specialist')).json()).some(x=>x.id===browserOrder.id));
+  assert.equal((await page.request.get(origin+'/api/market/orders?role=invalid')).status(),400);
   await page.locator('[data-market-view=people]').click();const specialist=page.locator('#marketOrders .specialist-card').filter({hasText:'Chat Worker'});await specialist.getByRole('button',{name:'Посмотреть профиль'}).click();await page.locator('#marketPerson').getByRole('button',{name:'♡ В избранное'}).click();await page.locator('#marketPerson').getByRole('button',{name:'♥ Убрать из избранного'}).waitFor();
   await page.locator('#marketPerson').getByRole('button',{name:'Пригласить в заказ'}).click();await page.locator('#marketInviteForm select').selectOption(browserOrder.id);await page.locator('#marketInviteForm button[type=submit]').click();await page.locator('#marketInviteDialog').waitFor({state:'hidden'});await page.screenshot({path:'test-artifacts/specialist-profile.png',fullPage:true,animations:'disabled'});await page.locator('#marketPersonDialog [data-close=marketPersonDialog]').click();
   await page.locator('[data-market-view=favorites]').click();await page.locator('#marketOrders').getByText('Chat Worker',{exact:true}).waitFor();

@@ -117,7 +117,9 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
   if(pr&&m==='GET'){const id=pr[1],r=await publicProfile(id);if(id!==u.id)await run('UPDATE market_profile_details SET views=views+1 WHERE owner=?',id);json(res,{...r,mine:id===u.id,favorite:!!await query('SELECT target FROM market_favorites WHERE owner=? AND target=?',u.id,id)});return true;}
   if(p==='/api/market/orders'&&m==='GET'){
    const own=url.searchParams.get('mine')==='1',category=url.searchParams.get('specialty')||'',q=(url.searchParams.get('q')||'').trim();if(q.length>100||category&&!Object.hasOwn(categories,category))fail(400,'Некорректный фильтр');
-   const args=own?[u.id,u.id]:[],where=own?'(o.owner=? OR o.worker=?)':"o.status='open'";
+   const mode=url.searchParams.get('role')||'both';if(!['customer','specialist','both'].includes(mode))fail(400,'Некорректный режим');
+   const args=own?(mode==='both'?[u.id,u.id]:[u.id]):mode==='specialist'?[u.id]:[];
+   const where=own?(mode==='customer'?'o.owner=?':mode==='specialist'?'o.worker=?':'(o.owner=? OR o.worker=?)'):mode==='specialist'?"o.status='open' AND o.owner<>?":"o.status='open'";
    let clause=where;if(category){clause+=' AND o.specialty=?';args.push(category);}if(q){clause+=' AND (o.title LIKE ? OR o.description LIKE ?)';args.push('%'+q+'%','%'+q+'%');}
    const currency=url.searchParams.get('currency')||'',task=url.searchParams.get('task')||'',min=url.searchParams.get('min')||'',max=url.searchParams.get('max')||'',sort=url.searchParams.get('sort')||'new',deadline=url.searchParams.get('deadline')||'',status=url.searchParams.get('status')||'';
    if(currency&&!['RUB','USD','EUR'].includes(currency)||task&&(!category||!categories[category].includes(task))||[min,max].some(v=>v&&(!/^\d{1,12}$/.test(v)||Number(v)>100000000000))||min&&max&&Number(min)>Number(max)||!currency&&(min||max||['budget-high','budget-low'].includes(sort))||deadline&&(!/^\d{4}-\d{2}-\d{2}$/.test(deadline)||!Number.isFinite(Date.parse(deadline))||new Date(deadline).toISOString().slice(0,10)!==deadline)||status&&(!own||!['open','active','completed','cancelled'].includes(status)))fail(400,'Некорректный фильтр');
