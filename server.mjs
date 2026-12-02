@@ -273,7 +273,7 @@ const app=http.createServer(async(req,res)=>{
       if(req.headers['sec-fetch-site']==='cross-site')fail(403,'Недопустимый источник запроса');
     }
     if(m==='GET'&&p==='/'){
-      const html=localizeHtml(await readFile(path.join(root,'public','index.html'),'utf8'),lang);
+      const html=localizeHtml((await readFile(path.join(root,'public','index.html'),'utf8')).replace('<!-- DEMO_BANNER -->',process.env.VIEWLY_DEMO==='1'&&!secure?'<div class="demo-banner">Демонстрационная версия. Все примеры вымышлены.</div>':''),lang);
       res.setHeader('Content-Language',lang);res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html);
     }
     if(m==='GET'&&p==='/languages.mjs')return await send(res,path.join(root,'languages.mjs'),'text/javascript; charset=utf-8');

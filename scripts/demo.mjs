@@ -53,6 +53,6 @@ try{
  }
 }finally{await db.close();}
 console.log('DEMO: отдельная локальная база, 15 примеров заказов.\nЗаказчик: customer@viewly.demo.invalid\nИсполнитель: specialist@viewly.demo.invalid\nПароль: ViewlyDemo2026!\nhttp://127.0.0.1:3000');
-const child=spawn(process.execPath,['server.mjs'],{cwd:root,stdio:'inherit',env:{...process.env,DATABASE_URL:'',VIEWLY_DATA:data,HOST:'127.0.0.1',PORT:'3000',NODE_ENV:'development',VIEWLY_MAIL_MODE:'',VIEWLY_ORIGIN:'http://127.0.0.1:3000'}});
+const child=spawn(process.execPath,['server.mjs'],{cwd:root,stdio:'inherit',env:{...process.env,DATABASE_URL:'',VIEWLY_DATA:data,HOST:'127.0.0.1',PORT:'3000',NODE_ENV:'development',VIEWLY_DEMO:'1',VIEWLY_MAIL_MODE:'',VIEWLY_ORIGIN:'http://127.0.0.1:3000'}});
 for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>child.kill(signal));
 child.on('exit',code=>{process.exitCode=code||0;});

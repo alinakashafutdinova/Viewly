@@ -459,38 +459,38 @@ let marketMeta=null,marketView='all',marketSeq=0,marketPhotoIds=[],marketBusy=fa
 const marketNames={design:t('Дизайн'),development:t('Разработка'),photo:t('Фото'),video:t('Видео'),writing:t('Тексты'),other:t('Другое'),logo:t('Логотип'),branding:t('Брендинг'),illustration:t('Иллюстрация'),presentation:t('Презентация'),uiux:'UI/UX',website:t('Сайт'),webapp:t('Веб-приложение'),automation:t('Автоматизация'),fix:t('Доработка'),shoot:t('Фотосъёмка'),retouch:t('Ретушь'),editing:t('Монтаж'),motion:t('Моушн-дизайн'),copy:t('Копирайтинг'),translation:t('Перевод'),open:t('Открыт'),active:t('В работе'),completed:t('Завершён'),cancelled:t('Отменён'),offer:t('Новый отклик'),assigned:t('Вы выбраны исполнителем'),complete:t('Заказ завершён'),review:t('Новый отзыв'),message:t('Новое сообщение'),invited:t('Приглашение в заказ')};
 const marketLabel=k=>Object.hasOwn(serviceLabels,k)?t(serviceLabels[k]):marketNames[k]||k;
 function marketSelect(s,keys,blank=false){s.replaceChildren();if(blank){const o=el('option',t('Все специализации'));o.value='';s.append(o);}for(const k of keys){const o=el('option',marketLabel(k));o.value=k;s.append(o);}}
-async function marketInit(){if(!marketMeta)marketMeta=await api('/api/market/rules');const keys=Object.keys(marketMeta.categories);marketSelect($('#marketSearch').elements.specialty,keys,true);marketSelect($('#marketProfileForm').elements.specialty,keys);marketSelect($('#marketOrderForm').elements.specialty,keys);marketTasks();marketFilterTasks();}
+async function marketInit(){if(!marketMeta)marketMeta=await api('/api/market/rules');const keys=Object.keys(marketMeta.categories);marketSelect($('#marketSearch').elements.specialty,keys,true);marketSelect($('#marketProfileForm').elements.specialty,keys);marketSelect($('#marketOrderForm').elements.specialty,keys,true);$('#marketOrderForm').elements.specialty.options[0].textContent=t('Выберите вариант');marketTasks();marketFilterTasks();}
 function marketFilterTasks(){const f=$('#marketSearch').elements;marketSelect(f.task,marketMeta?.categories[f.specialty.value]||[],true);f.task.options[0].textContent=t('Все задачи');}
 $('#marketSearch').elements.specialty.onchange=marketFilterTasks;
-function marketTasks(){const f=$('#marketOrderForm').elements;marketSelect(f.task,marketMeta.categories[f.specialty.value]||[]);}
+function marketTasks(){const f=$('#marketOrderForm').elements;marketSelect(f.task,marketMeta.categories[f.specialty.value]||[],true);f.task.options[0].textContent=t('Выберите вариант');}
 $('#marketOrderForm').elements.specialty.onchange=marketTasks;
 
-let orderStep=0, briefTask='';
+let orderStep=0, briefTask='', briefIndex=0;
 const orderHeadings=['С чем вам помочь?','Какая услуга нужна?','Уточним детали','Расскажите о задаче','Когда и за сколько?','Проверьте заказ'];
 const orderForm=$('#marketOrderForm');
 function orderChoices(root,select,keys,onSelect){
  root.replaceChildren();
  for(const key of keys){
   const b=el('button',marketLabel(key),'ghost wizard-choice');b.type='button';b.setAttribute('aria-pressed',String(select.value===key));
-  b.onclick=()=>{select.value=key;onSelect();};root.append(b);
+  b.onclick=()=>{const changed=select.value!==key;select.value=key;onSelect(changed);};root.append(b);
  }
 }
 function drawOrderChoices(){
  const f=orderForm.elements;
- orderChoices($('#orderCategories'),f.specialty,Object.keys(marketMeta.categories),()=>{marketTasks();briefTask='';drawOrderChoices();orderMove(1);});
- orderChoices($('#orderTasks'),f.task,marketMeta.categories[f.specialty.value]||[],()=>{if(briefTask!==f.task.value)briefTask='';drawOrderChoices();orderMove(2);});
+ orderChoices($('#orderCategories'),f.specialty,Object.keys(marketMeta.categories),changed=>{if(changed){marketTasks();briefTask='';briefIndex=0;}drawOrderChoices();orderMove(1);});
+ orderChoices($('#orderTasks'),f.task,marketMeta.categories[f.specialty.value]||[],()=>{if(briefTask!==f.task.value){briefTask='';briefIndex=0;}drawOrderChoices();orderMove(2,0);});
 }
 function drawOrderBrief(){
  const task=orderForm.elements.task.value;if(briefTask===task)return;briefTask=task;
  const root=$('#orderBrief');root.replaceChildren();
  for(const [index,spec] of (briefQuestions[task]||briefQuestions.other).entries()){
-  const label=el('label',t(spec.label));let input;
+  const label=el('label',t(spec.label),'brief-question');label.dataset.briefIndex=String(index);let input;
   if(spec.options){input=el('select');const opt=el('option',t('Пока не определились'));opt.value='';input.append(opt);for(const option of spec.options){const o=el('option',t(option));o.value=option;input.append(o);}}
   else {input=el('input');input.type=spec.number?'number':'text';if(spec.number){input.min=String(spec.min);input.max=String(spec.max);input.step='1';}else{input.maxLength=180;input.placeholder=t(spec.placeholder);}}
   input.name='brief_'+index;input.dataset.briefLabel=spec.label;label.append(input);root.append(label);
  }
 }
-function briefLines(){return $$('#orderBrief [data-brief-label]').filter(x=>x.value.trim()).map(x=>t(x.dataset.briefLabel)+': '+t(x.value.trim()));}
+function briefLines(){return $$('#orderBrief [data-brief-label]').filter(x=>x.value.trim()).map(x=>t(x.dataset.briefLabel)+': '+(x.tagName==='SELECT'?t(x.value.trim()):x.value.trim()));}
 function orderDescription(){const detail=briefLines();return orderForm.elements.description.value.trim()+(detail.length?'\n\n'+t('Детали задачи')+':\n'+detail.join('\n'):'');}
 function orderSummary(){
  const f=orderForm.elements,root=$('#orderSummary');root.replaceChildren();
@@ -498,26 +498,27 @@ function orderSummary(){
  for(const line of briefLines())root.append(el('small',line));
  root.append(el('strong',f.budget.value+' '+f.currency.value+' · '+f.deadline.value));
 }
-function orderMove(next){
+function orderMove(next,question=0){
  orderStep=Math.max(0,Math.min(5,next));$('#marketOrderError').textContent='';
- if(orderStep===2)drawOrderBrief();if(orderStep===5)orderSummary();
+ const specs=briefQuestions[orderForm.elements.task.value]||briefQuestions.other;
+ if(orderStep===2){drawOrderBrief();briefIndex=Math.max(0,Math.min(specs.length-1,question));for(const label of $$('#orderBrief .brief-question'))label.hidden=Number(label.dataset.briefIndex)!==briefIndex;}if(orderStep===5)orderSummary();
  for(const section of $$('[data-order-step]'))section.hidden=Number(section.dataset.orderStep)!==orderStep;
- $('#orderWizardTitle').textContent=t(orderHeadings[orderStep]);$('#orderProgress').value=orderStep+1;$('#orderStepLabel').textContent=(orderStep+1)+' / 6';
+ $('#orderWizardTitle').textContent=t(orderStep===2?specs[briefIndex].label:orderHeadings[orderStep]);const total=5+specs.length,position=orderStep<2?orderStep+1:orderStep===2?3+briefIndex:orderStep+specs.length;$('#orderProgress').max=total;$('#orderProgress').value=position;$('#orderStepLabel').textContent=position+' / '+total;
  $('#orderBack').hidden=orderStep===0;$('#orderNext').hidden=orderStep===5;$('#orderPublish').hidden=orderStep!==5;
  const dialog=$('#marketOrderDialog');dialog.scrollTop=0;
  if(dialog.open){$('#orderWizardTitle').tabIndex=-1;$('#orderWizardTitle').focus({preventScroll:true});}
 }
-function validOrderStep(step){
+function validOrderStep(step,allQuestions=false){
  const section=$('[data-order-step="'+step+'"]');
- for(const field of section.querySelectorAll('input,select,textarea'))if(!field.checkValidity()){if(field.offsetWidth)field.reportValidity();else $('#marketOrderError').textContent=t('Выберите вариант');return false;}
+ for(const field of section.querySelectorAll('input,select,textarea'))if((step!==2||allQuestions||Number(field.closest('.brief-question')?.dataset.briefIndex)===briefIndex)&&!field.checkValidity()){if(field.offsetWidth)field.reportValidity();else $('#marketOrderError').textContent=t('Выберите вариант');return false;}
  if(step===3&&(!orderForm.elements.title.value.trim()||!orderForm.elements.description.value.trim())){$('#marketOrderError').textContent=t('Заполните название и описание');return false;}
  if(step===4){try{if(minor(orderForm.elements.budget.value)<1)throw Error();}catch{$('#marketOrderError').textContent=t('Укажите корректный бюджет');return false;}}
  return true;
 }
-$('#orderNext').onclick=()=>{if(validOrderStep(orderStep))orderMove(orderStep+1);};
-$('#orderBack').onclick=()=>orderMove(orderStep-1);
+$('#orderNext').onclick=()=>{if(!validOrderStep(orderStep))return;const count=(briefQuestions[orderForm.elements.task.value]||briefQuestions.other).length;if(orderStep===2&&briefIndex<count-1)orderMove(2,briefIndex+1);else orderMove(orderStep+1);};
+$('#orderBack').onclick=()=>{if(orderStep===2&&briefIndex>0)orderMove(2,briefIndex-1);else if(orderStep===3)orderMove(2,(briefQuestions[orderForm.elements.task.value]||briefQuestions.other).length-1);else orderMove(orderStep-1);};
 orderForm.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input:not([type=file])')&&orderStep<5){e.preventDefault();$('#orderNext').click();}});
-function resetOrderWizard(){briefTask='';$('#orderBrief').replaceChildren();drawOrderChoices();orderMove(0);}
+function resetOrderWizard(){briefTask='';briefIndex=0;orderForm.elements.specialty.value='';marketTasks();$('#orderBrief').replaceChildren();drawOrderChoices();orderMove(0);}
 
 function marketRules(){const n=$('#marketRulesList');n.replaceChildren();for(const r of marketMeta.rules)n.append(el('li',t(r)));$('#marketRulesVersion').textContent='Версия: '+marketMeta.version;$('#marketRulesDialog').showModal();}
 $('#marketRulesButton').onclick=marketRules;$('#profileRules').onclick=marketRules;
@@ -548,7 +549,7 @@ $('#mobileMessages').onclick=async()=>{if(!$('#portfolioEditor').hidden&&portfol
 $('#marketButton').onclick=async()=>{if(!$('#portfolioEditor').hidden&&portfolioDirty&&!await ask('Перейти на биржу?','Несохранённые изменения будут потеряны.'))return;show('marketPanel');try{await marketInit();marketSetView(defaultMarketView());}catch(e){$('#marketError').textContent=e.message;}};
 $('#marketNew').onclick=async()=>{try{const r=await api('/api/market/profile');if(!r.profile||r.profile.rules_version!==r.version){resumeOrder=true;try{await marketProfile();}catch(e){resumeOrder=false;notice(e.message);}return;}const f=$('#marketOrderForm');f.reset();marketTasks();f.elements.deadline.min=localDay();f.elements.deadline.value=localDay();marketPhotoIds=[];$('#marketPhotoList').replaceChildren();$('#marketOrderError').textContent='';resetOrderWizard();$('#marketOrderDialog').showModal();}catch(e){notice(e.message);}};
 $('#marketPhotos').onchange=async e=>{if(marketBusy)return;const files=[...e.target.files];e.target.value='';if(files.length+marketPhotoIds.length>5){$('#marketOrderError').textContent='Можно прикрепить до пяти фото';return;}marketBusy=true;const b=$('#orderPublish');b.disabled=true;try{for(const f of files){if(f.size>5*1024**2)throw Error('Фото больше 5 МБ');const r=await request('/api/portfolio/images',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f});const x=await r.json();marketPhotoIds.push(x.id);const c=el('div',undefined,'market-photo-item'),img=el('img');img.src='/api/portfolio/images/'+x.id;img.alt=f.name;c.append(img,el('small',f.name),button('Убрать',async()=>{await api('/api/portfolio/images/'+x.id,'DELETE');marketPhotoIds=marketPhotoIds.filter(id=>id!==x.id);c.remove();}));$('#marketPhotoList').append(c);}}catch(e){$('#marketOrderError').textContent=e.message;}finally{marketBusy=false;b.disabled=false;}};
-$('#marketOrderForm').onsubmit=async e=>{e.preventDefault();if(orderStep!==5){if(validOrderStep(orderStep))orderMove(orderStep+1);return;}for(let step=0;step<5;step++){if(!validOrderStep(step)){orderMove(step);validOrderStep(step);return;}}const b=$('#orderPublish'),f=e.target.elements;b.disabled=true;try{await api('/api/market/orders','POST',{title:f.title.value,specialty:f.specialty.value,task:f.task.value,description:orderDescription(),deadline:f.deadline.value,currency:f.currency.value,budget:minor(f.budget.value),images:marketPhotoIds});marketPhotoIds=[];$('#marketOrderDialog').close();marketSetView('mine');notice(t('Заказ опубликован'));}catch(e){$('#marketOrderError').textContent=e.message;}finally{b.disabled=false;}};
+$('#marketOrderForm').onsubmit=async e=>{e.preventDefault();if(orderStep!==5){$('#orderNext').click();return;}for(let step=0;step<5;step++){if(!validOrderStep(step,true)){const invalid=step===2?$$('#orderBrief [data-brief-label]').findIndex(x=>!x.checkValidity()):0;orderMove(step,invalid);validOrderStep(step);return;}}const b=$('#orderPublish'),f=e.target.elements;b.disabled=true;try{await api('/api/market/orders','POST',{title:f.title.value,specialty:f.specialty.value,task:f.task.value,description:orderDescription(),deadline:f.deadline.value,currency:f.currency.value,budget:minor(f.budget.value),images:marketPhotoIds});marketPhotoIds=[];$('#marketOrderDialog').close();marketSetView('mine');notice(t('Заказ опубликован'));}catch(e){$('#marketOrderError').textContent=e.message;}finally{b.disabled=false;}};
 function skillTags(skills){const root=el('div',undefined,'skill-tags');for(const s of skills)root.append(el('span',s));return root;}
 function profileHero(p){const hero=el('div',undefined,'specialist-hero');if(p.details.cover){const cover=el('img',undefined,'specialist-cover');cover.src=p.details.cover;cover.alt='';hero.append(cover);}const avatar=el('div',undefined,'specialist-avatar');if(p.details.avatar){const img=el('img');img.src=p.details.avatar;img.alt='';avatar.append(img);}else avatar.textContent=p.name.slice(0,2).toUpperCase();hero.append(avatar);return hero;}
 function openMarketCase(c){$('#marketCaseTitle').textContent=c.title;$('#marketCaseDescription').textContent=c.description;const root=$('#marketCaseGallery');root.replaceChildren();for(const url of new Set([c.image,...c.gallery].filter(Boolean))){const img=el('img');img.src=url;img.alt=c.title;img.loading='lazy';root.append(img);}$('#marketCaseLink').href=c.url;$('#marketCaseDialog').showModal();}
