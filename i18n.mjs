@@ -726,6 +726,36 @@ Object.assign(messages,{
   "Файлы без подписи издателя. Не отключайте системные проверки безопасности. Сборки доступны только после успешного выполнения workflow.": "Files are unsigned. Do not disable system security checks. Builds are available only after the workflow succeeds."
 });
 Object.assign(messages,{'Открыть мобильные сборки ↗':'Open mobile builds ↗','Перейти на биржу?':'Go to marketplace?'});
+Object.assign(messages,{
+  "Найдите свой ритм.": "Find your rhythm.",
+  "Посмотрите, как Viewly помогает на каждом этапе работы.": "Explore how Viewly helps at every stage.",
+  "Демонстрация возможностей": "Product demo",
+  "Найти заказ": "Find work",
+  "Биржа и специалисты": "Marketplace and specialists",
+  "Показать работы": "Show your work",
+  "Портфолио и заявки": "Portfolio and enquiries",
+  "Согласовать проект": "Review a project",
+  "Превью и комментарии": "Previews and comments",
+  "Управлять бизнесом": "Run your business",
+  "Клиенты и финансы": "Clients and finances",
+  "Следующий проект — здесь.": "Your next project is here.",
+  "Фирменный стиль кофейни": "Coffee shop branding",
+  "Сайт творческой студии": "Creative studio website",
+  "Дизайн приложения": "App design",
+  "Брендинг · Пример заказа": "Branding · Sample order",
+  "Разработка · Пример заказа": "Development · Sample order",
+  "Интерфейс · Пример заказа": "Interface · Sample order",
+  "Работы говорят за вас.": "Let your work speak.",
+  "От идеи к финальной версии.": "From idea to final version.",
+  "Комментарий к работе": "Feedback on work",
+  "Уточните цвет заголовка.": "Adjust the heading colour.",
+  "✓ Согласовано": "✓ Approved",
+  "Всё под контролем.": "Everything in control.",
+  "Демонстрационные данные. Все инструменты доступны в личном кабинете.": "Demo data. Explore the tools in your workspace.",
+  "Новые проекты. Новые люди.": "New projects. New people.",
+  "Публикуйте задания, находите специалистов, обсуждайте условия и формируйте репутацию.": "Post jobs, find specialists, discuss terms and build your reputation.",
+  "Изучить биржу ↗": "Explore marketplace ↗"
+});
 export const translate=(value,lang='ru')=>{
   if(lang==='ru'||typeof value!=='string')return value;
   const dict=Object.hasOwn(dictionaries,lang)?dictionaries[lang]:null;return dict&&Object.hasOwn(dict,value)?dict[value]:Object.hasOwn(messages,value)?messages[value]:value;

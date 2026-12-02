@@ -36,12 +36,15 @@ try{
   await page.locator('#landingPlans .landing-price').nth(2).waitFor();
   assert.equal(await page.locator('#landingPlans .landing-price').count(),3);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'desktop landing overflows');
+  for(const key of ['portfolio','review','crm','orders']){await page.locator('[data-discover='+key+']').click();await page.locator('[data-discover-pane='+key+']').waitFor();assert.equal(await page.locator('[data-discover-pane]:visible').count(),1);}
+  await page.locator('[data-discover-jump=orders]').click();assert.equal(await page.locator('[data-discover=orders]').getAttribute('aria-pressed'),'true');
   await page.locator('#landingNav a[href="#pricing"]').click();await page.locator('#pricing').waitFor();
   await page.locator('#faq details').first().locator('summary').click();assert.ok(await page.locator('#faq details').first().evaluate(e=>e.open));
   await page.screenshot({path:'test-artifacts/landing-desktop.png',fullPage:true,animations:'disabled'});
   const mobileLanding=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const mobilePage=await mobileLanding.newPage();await mobilePage.goto(origin);await mobilePage.locator('#landingPlans .landing-price').nth(2).waitFor();
   assert.ok(await mobilePage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'mobile landing overflows');
+  for(const key of ['portfolio','review','crm','orders']){await mobilePage.locator('[data-discover='+key+']').click();assert.ok(await mobilePage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'mobile demo overflow: '+key);}
   await mobilePage.screenshot({path:'test-artifacts/landing-mobile.png',fullPage:true,animations:'disabled'});
   await mobilePage.locator('#heroStart').click();await mobilePage.locator('#auth').waitFor();await mobileLanding.close();
   await page.locator('#heroStart').click();
