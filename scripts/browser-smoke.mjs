@@ -57,7 +57,7 @@ try{
   const confirmPage=await owner.newPage();await confirmPage.goto(mail.link);await confirmPage.locator('#confirmEmailLink').click();await confirmPage.locator('#recoveryResult').filter({hasText:'Почта подтверждена'}).waitFor();await confirmPage.close();
   await page.reload();await page.locator('#dashboard').waitFor();assert.equal(await page.locator('#verifyBanner').isVisible(),false);
   await page.locator('[data-go=marketButton]').click();await page.locator('#marketPanel').waitFor();
-  await page.locator('#marketPanel [data-work-mode=customer]').click();assert.equal(await page.locator('[data-market-view=people]').getAttribute('aria-pressed'),'true');assert.equal(await page.locator('[data-market-view=all]').isVisible(),false);
+  await page.locator('#marketPanel [data-work-mode=customer]').click();assert.equal(await page.locator('[data-market-view=people]').getAttribute('aria-pressed'),'true');assert.equal(await page.locator('[data-market-view=all]').isVisible(),false);assert.equal(await page.locator('#portfolioButton').isVisible(),false);
   await page.locator('#marketPanel [data-work-mode=specialist]').click();assert.equal(await page.locator('[data-market-view=all]').getAttribute('aria-pressed'),'true');assert.equal(await page.locator('#marketNew').isVisible(),false);
   await page.locator('#marketPanel [data-work-mode=both]').click();assert.equal(await page.locator('#marketNew').isVisible(),true);
   await page.locator('[data-market-view=smart]').click();await page.locator('#smartNotices').getByRole('button',{name:'Настроить подборку и уведомления'}).click();
