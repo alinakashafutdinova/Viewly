@@ -398,6 +398,7 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     const workerPortfolio={slug:'worker-'+randomUUID().slice(0,8),name:'Worker',role:'Designer',bio:'About',theme:'editorial',accent:'rose',cases:[{title:'Published work',category:'Design',description:'Case description',image:photoId,gallery:[photoId]}],services:[],links:[],publish:true};
     await status('/api/portfolio',200,'PUT',workerPortfolio,other);
     const withCases=await(await status(personPath,200,'GET',undefined,owner)).json();assert.equal(withCases.cases[0].title,'Published work');await status(withCases.cases[0].image,200);
+    const matchingProfiles=await(await status('/api/market/profiles?q=Figma&availability=available',200,'GET',undefined,owner)).json();const match=matchingProfiles.find(x=>x.id===workerId);assert.ok(match);assert.equal(match.cases[0].title,'Published work');assert.equal(match.caseCount,1);assert.equal(match.portfolio_snapshot,undefined);await status('/api/market/profiles?availability=invalid',400,'GET',undefined,owner);
     await status('/api/portfolio',200,'PUT',{...workerPortfolio,cases:[{...workerPortfolio.cases[0],title:'Private draft'}],publish:false},other);
     assert.equal((await(await status(personPath,200,'GET',undefined,owner)).json()).cases[0].title,'Published work');
     const favoritePath='/api/market/favorites/'+workerId;

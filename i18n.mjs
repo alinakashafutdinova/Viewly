@@ -1131,6 +1131,24 @@ Object.assign(messages,{
 });
 Object.assign(messages,{'Если пока не знаете ответ, можно пропустить этот вопрос.':'If you do not know the answer yet, you can skip this question.','Демонстрационная версия. Все примеры вымышлены.':'Demo version. All examples are fictional.'});
 Object.assign(messages,{'Ещё':'More'});
+Object.assign(messages,{
+  "На этой странице": "On this page",
+  "Очистить фильтры": "Clear filters",
+  "Принимают заказы": "Accepting orders",
+  "Заняты": "Busy",
+  "Не принимают заказы": "Not accepting orders",
+  "Убрать из избранного": "Remove from favourites",
+  "Добавить в избранное": "Add to favourites",
+  "Не указана": "Not specified",
+  "лет": "years",
+  "отзывов": "reviews",
+  "Разделы профиля": "Profile sections",
+  "О специалисте": "About",
+  "Описание пока не добавлено.": "No description yet.",
+  "Опубликованных работ пока нет.": "No published work yet.",
+  "Список услуг пока не заполнен.": "No services listed yet.",
+  "Пока нет отзывов о завершённых заказах.": "No reviews for completed orders yet."
+});
 export const translate=(value,lang='ru')=>{
   if(lang==='ru'||typeof value!=='string')return value;
   const dict=Object.hasOwn(dictionaries,lang)?dictionaries[lang]:null;return dict&&Object.hasOwn(dict,value)?dict[value]:Object.hasOwn(messages,value)?messages[value]:value;
