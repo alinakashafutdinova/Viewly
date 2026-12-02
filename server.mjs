@@ -277,6 +277,7 @@ const app=http.createServer(async(req,res)=>{
       res.setHeader('Content-Language',lang);res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html);
     }
     if(m==='GET'&&p==='/languages.mjs')return await send(res,path.join(root,'languages.mjs'),'text/javascript; charset=utf-8');
+    if(m==='GET'&&p==='/service-catalog.mjs')return await send(res,path.join(root,'service-catalog.mjs'),'text/javascript; charset=utf-8');
     if(m==='GET'&&p==='/i18n.mjs')return await send(res,path.join(root,'i18n.mjs'),'text/javascript; charset=utf-8');
     if(m==='GET'&&p==='/app.js')return await send(res,path.join(root,'public','app.js'),'text/javascript; charset=utf-8');
     if(m==='GET'&&p==='/manifest.webmanifest')return await send(res,path.join(root,'public','manifest.webmanifest'),'application/manifest+json; charset=utf-8');

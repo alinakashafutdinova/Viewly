@@ -1,7 +1,8 @@
 import {randomUUID} from 'node:crypto';
 import {normalizePortfolio} from './portfolio.mjs';
 export const RULES_VERSION='2026-11-v1';
-export const categories={design:['logo','branding','illustration','presentation','uiux','other'],development:['website','webapp','automation','fix','other'],photo:['shoot','retouch','other'],video:['editing','motion','other'],writing:['copy','translation','other'],other:['other']};
+import {categories} from './service-catalog.mjs';
+export {categories};
 export const rules=[
  'Публикуйте только законные заказы и материалы, на которые у вас есть права.',
  'Не размещайте спам, мошеннические предложения, угрозы, дискриминацию и персональные данные третьих лиц без разрешения.',
@@ -108,7 +109,7 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
    if(q.length>100||category&&!Object.hasOwn(categories,category))fail(400,'Некорректный фильтр');
    const args=[],filters=["p.rules_version=?","p.available=1","NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=p.owner)"];args.push(RULES_VERSION);
    if(category){filters.push('p.specialty=?');args.push(category);}if(q){filters.push('(p.name LIKE ? OR p.bio LIKE ?)');args.push('%'+q+'%','%'+q+'%');}
-   const rating=url.searchParams.get('rating')||'',portfolioOnly=url.searchParams.get('portfolio')==='1';if(rating&&!['3','4','4.5','5'].includes(rating))fail(400,'Некорректная оценка');if(rating){filters.push('(SELECT AVG(r.rating) FROM market_reviews r JOIN market_orders o ON o.id=r.order_id WHERE r.target=p.owner AND o.owner=r.author)>=?');args.push(Number(rating));}if(portfolioOnly)filters.push('s.slug IS NOT NULL');if(url.searchParams.get('favorites')==='1'){filters.push('EXISTS (SELECT 1 FROM market_favorites f WHERE f.owner=? AND f.target=p.owner)');args.push(u.id);}
+   const portfolioOnly=url.searchParams.get('portfolio')==='1';if(portfolioOnly)filters.push('s.slug IS NOT NULL');if(url.searchParams.get('favorites')==='1'){filters.push('EXISTS (SELECT 1 FROM market_favorites f WHERE f.owner=? AND f.target=p.owner)');args.push(u.id);}
    const rows=await all("SELECT p.owner AS id,p.name,p.specialty,p.bio,s.slug,(SELECT COUNT(*) FROM market_reviews r WHERE r.target=p.owner) AS reviewCount,(SELECT AVG(rating) FROM market_reviews r WHERE r.target=p.owner) AS rating FROM market_profiles p LEFT JOIN portfolios s ON s.owner=p.owner AND s.published IS NOT NULL WHERE "+filters.join(' AND ')+" ORDER BY p.name,p.owner LIMIT 30 OFFSET "+pageOffset(url),...args);
    json(res,await Promise.all(rows.map(async r=>({...r,reviewCount:Number(r.reviewCount),rating:r.rating===null?null:Number(r.rating),portfolio:r.slug?'/p/'+r.slug:null,details:await publicDetails(r.id),favorite:!!await query('SELECT target FROM market_favorites WHERE owner=? AND target=?',u.id,r.id)}))));return true;
   }

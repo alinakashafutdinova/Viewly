@@ -1,6 +1,6 @@
 {
   "name": "viewly",
-  "version": "0.8.8",
+  "version": "0.9.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -14,7 +14,8 @@
     "admin:plans": "node scripts/admin-plans.mjs",
     "admin:role": "node scripts/admin-role.mjs",
     "telegram": "node scripts/telegram-bot.mjs",
-    "notifications": "node scripts/notifications-worker.mjs"
+    "notifications": "node scripts/notifications-worker.mjs",
+    "demo": "node scripts/demo.mjs"
   },
   "dependencies": {
     "mysql2": "^3.14.0"
