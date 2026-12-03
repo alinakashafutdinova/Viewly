@@ -58,6 +58,16 @@ test('workspace preferences, search, published order and structured offers',asyn
   await customer(url+'/assign','POST',{worker:detail.offers[0].worker});
   const assigned=await customer(url);assert.equal(assigned.budget,1200000);assert.equal(assigned.deadline,'2099-11-25');assert.equal(assigned.offers[0].package.title,pack.title);
   const planUrl=url+'/plan',outsider=await create('customer');
+  assert.deepEqual(await customer('/api/realtime/config'),{enabled:false});
+  const chat=url+'/chat/'+workerId;await customer(chat,'POST',{message:'Первое сообщение'},201);
+  const first=(await worker(chat)).messages[0];await worker(chat,'POST',{message:'Ответ',reply_to:first.id},201);
+  let messages=(await customer(chat)).messages;const reply=messages.find(x=>x.reply_to===first.id);
+  assert.ok(reply);await customer(chat+'/messages/'+reply.id,'PUT',{message:'Чужое сообщение'},403);
+  await worker(chat+'/messages/'+reply.id,'PUT',{message:'Уточнённый ответ'});
+  messages=(await customer(chat)).messages;assert.equal(messages.find(x=>x.id===reply.id).message,'Уточнённый ответ');assert.ok(messages.find(x=>x.id===reply.id).edited_at);
+  await worker(chat+'/messages/'+reply.id,'DELETE');assert.equal((await customer(chat)).messages.find(x=>x.id===reply.id).deleted,true);
+  await customer(chat,'POST',{message:'Ответ на удалённое',reply_to:reply.id},400);
+  await outsider(chat,'GET',undefined,404);
   assert.deepEqual(await customer(planUrl),{revision:0,stages:[],history:[]});
   await outsider(planUrl,'GET',undefined,404);
   const draftStage={action:'create',revision:0,title:'Концепция',description:'Подготовить варианты',deadline:'2099-11-20',tasks:['Эскизы','Палитра']};
