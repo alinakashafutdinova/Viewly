@@ -651,7 +651,7 @@ async function marketDetail(id){const r=await api('/api/market/orders/'+id),n=$(
 
 
 
-let chatInbox=[],chatInboxSeq=0,chatFilter='all',chatInboxSignature='',chatInboxBusy=false;
+let chatInbox=[],chatInboxSeq=0,chatFilter='all',chatInboxSignature='',chatInboxBusy=false,chatImage=null;
 const threadKey=(order,worker)=>order+'/'+worker;
 function isChatCenter(){return currentScreen==='marketPanel'&&marketView==='chats'&&!$('#marketChats').hidden;}
 function updateChatNav(rows){const count=rows.reduce((n,r)=>n+Number(r.unread||0),0),badge=$('#chatNavUnread');badge.hidden=!count;badge.textContent=count>99?'99+':String(count);$('#chatInboxCount').textContent=count?t('Непрочитанных')+': '+count:'';}
@@ -671,7 +671,7 @@ async function refreshChatInbox(force=false){
 $('#chatSearch').oninput=()=>drawChatInbox(true);
 for(const b of $$('[data-chat-filter]'))b.onclick=()=>{chatFilter=b.dataset.chatFilter;for(const x of $$('[data-chat-filter]'))x.setAttribute('aria-pressed',String(x===b));drawChatInbox(true);};
 function resetChat(){
- chatCurrent=null;chatSeq++;$('#marketChatMessages').replaceChildren();delete $('#marketChatMessages').dataset.signature;$('#marketChatForm').reset();$('#chatMessageCount').textContent='0 / 2000';$('#chatJumpBottom').hidden=true;
+ clearChatImage();chatCurrent=null;chatSeq++;$('#marketChatMessages').replaceChildren();delete $('#marketChatMessages').dataset.signature;$('#marketChatForm').reset();$('#chatMessageCount').textContent='0 / 2000';$('#chatJumpBottom').hidden=true;
 }
 function closeInlineChat(){if(!chatCurrent?.inline)return;resetChat();$('#chatInline').hidden=true;$('#chatEmpty').hidden=false;$('#marketChats').classList.remove('has-thread');$('#marketChatDialog').append($('#marketChatContent'));drawChatInbox(true);}
 $('#chatBack').onclick=closeInlineChat;
@@ -679,7 +679,7 @@ async function openMarketChat(order,worker,inline=false){
  if(chatBusy)return;const useInline=inline&&isChatCenter();
  if(chatCurrent?.inline&&chatCurrent.order===order&&chatCurrent.worker===worker&&useInline)return;
  if(chatCurrent?.inline)closeInlineChat();
- chatCurrent={order,worker,inline:useInline};chatSeq++;$('#marketChatForm').reset();$('#chatMessageCount').textContent='0 / 2000';$('#marketChatMessages').replaceChildren(el('p',t('Загрузка…'),'chat-day'));delete $('#marketChatMessages').dataset.signature;$('#marketChatError').textContent='';$('#chatRetry').hidden=true;$('#marketChatPeer').textContent=t('Переписка');$('#marketChatTitle').textContent='';$('#chatThreadStatus').textContent='';$('#chatPeerAvatar').textContent='';$('#marketChatForm').hidden=true;$('#marketChatReadOnly').hidden=true;
+ chatCurrent={order,worker,inline:useInline};clearChatImage();chatSeq++;$('#marketChatForm').reset();$('#chatMessageCount').textContent='0 / 2000';$('#marketChatMessages').replaceChildren(el('p',t('Загрузка…'),'chat-day'));delete $('#marketChatMessages').dataset.signature;$('#marketChatError').textContent='';$('#chatRetry').hidden=true;$('#marketChatPeer').textContent=t('Переписка');$('#marketChatTitle').textContent='';$('#chatThreadStatus').textContent='';$('#chatPeerAvatar').textContent='';$('#marketChatForm').hidden=true;$('#marketChatReadOnly').hidden=true;
  if(useInline){$('#chatInline').append($('#marketChatContent'));$('#chatInline').hidden=false;$('#chatEmpty').hidden=true;$('#marketChats').classList.add('has-thread');drawChatInbox(true);}else{if(!$('#marketChatDialog').open)$('#marketChatDialog').showModal();}
  await refreshMarketChat(true);
 }
@@ -690,15 +690,19 @@ async function refreshMarketChat(force=false){
  $('#marketChatTitle').textContent=d.title;$('#marketChatPeer').textContent=d.peer;$('#chatPeerAvatar').textContent=d.peer.slice(0,2).toUpperCase();$('#chatThreadStatus').textContent=t(d.writable?'Можно писать':'Только чтение');$('#marketChatForm').hidden=!d.writable;$('#marketChatReadOnly').hidden=d.writable;
  const root=$('#marketChatMessages'),signature=JSON.stringify(d.messages);
  if(root.dataset.signature!==signature||force){const bottom=force||root.scrollHeight-root.scrollTop-root.clientHeight<70;const oldScroll=root.scrollTop;root.replaceChildren();let lastDay='';
- for(const m of d.messages){const date=new Date(m.created),day=date.toLocaleDateString(locale,{day:'numeric',month:'long',year:'numeric'});if(day!==lastDay){root.append(el('div',day,'chat-day'));lastDay=day;}const bubble=el('article',undefined,'chat-bubble');bubble.classList.toggle('mine',m.mine);const footer=el('div',undefined,'chat-bubble-meta');footer.append(el('small',date.toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit'})));if(m.mine){const receipt=el('span',m.read?'✓✓':'✓','chat-receipt');receipt.setAttribute('aria-label',t(m.read?'Прочитано':'Отправлено'));receipt.title=t(m.read?'Прочитано':'Отправлено');footer.append(receipt);}else footer.append(button(t('Пожаловаться'),()=>openMarketReport('message',m.id),'text-btn'));bubble.append(el('p',m.message),footer);root.append(bubble);}
+ for(const m of d.messages){const date=new Date(m.created),day=date.toLocaleDateString(locale,{day:'numeric',month:'long',year:'numeric'});if(day!==lastDay){root.append(el('div',day,'chat-day'));lastDay=day;}const bubble=el('article',undefined,'chat-bubble');bubble.classList.toggle('mine',m.mine);const footer=el('div',undefined,'chat-bubble-meta');footer.append(el('small',date.toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit'})));if(m.mine){const receipt=el('span',m.read?'✓✓':'✓','chat-receipt');receipt.setAttribute('aria-label',t(m.read?'Прочитано':'Отправлено'));receipt.title=t(m.read?'Прочитано':'Отправлено');footer.append(receipt);}else footer.append(button(t('Пожаловаться'),()=>openMarketReport('message',m.id),'text-btn'));if(m.image){const a=el('a',undefined,'chat-image-link'),img=el('img');a.href=m.image;a.target='_blank';a.rel='noopener noreferrer';a.setAttribute('aria-label',t('Открыть фотографию'));img.src=m.image;img.alt=t('Фото в переписке');a.append(img);bubble.append(a);}else bubble.append(el('p',m.message));bubble.append(footer);root.append(bubble);}
  if(!d.messages.length)root.append(el('p',t('Начните с уточнения деталей заказа.'),'chat-day'));root.dataset.signature=signature;if(bottom)root.scrollTop=root.scrollHeight;else root.scrollTop=oldScroll;$('#chatJumpBottom').hidden=bottom;}
  $('#marketChatError').textContent='';$('#chatRetry').hidden=true;
  const unread=d.messages.filter(m=>!m.mine&&!m.read).map(m=>m.id);
- if(unread.length&&!document.hidden&&document.hasFocus()&&chatVisible()){
+ if(unread.length&&!document.hidden&&document.hasFocus()&&chatVisible()&&(!c.inline||!$('dialog[open]'))){
   await api('/api/market/orders/'+c.order+'/chat/'+c.worker+'/read','POST',{ids:unread});if(chatCurrent===c)refreshChatInbox(true);
  }
  }catch(e){if(seq===chatSeq&&chatCurrent===c){$('#marketChatError').textContent=e.message;$('#chatRetry').hidden=false;if(e.status===401||e.status===403||e.status===404){$('#marketChatForm').hidden=true;$('#marketChatMessages').replaceChildren();delete $('#marketChatMessages').dataset.signature;}}}
 }
+function clearChatImage(){chatImage=null;$('#chatImageInput').value='';$('#chatAttachmentPreview').hidden=true;$('#chatAttachmentName').textContent='';}
+$('#chatImageInput').onchange=e=>{const file=e.target.files[0];if(!file)return;if(file.size>5*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)){clearChatImage();$('#marketChatError').textContent=t('Выберите PNG, JPEG или WebP до 5 МБ');return;}chatImage=file;$('#chatAttachmentName').textContent=file.name;$('#chatAttachmentPreview').hidden=false;$('#marketChatError').textContent='';};
+$('#chatCancelImage').onclick=clearChatImage;
+$('#chatSendImage').onclick=async()=>{if(!chatImage||!chatCurrent||chatBusy)return;const current=chatCurrent,file=chatImage,controls=[$('#chatSendImage'),$('#chatCancelImage'),$('#chatImageInput'),$('#marketChatForm button[type=submit]')];chatBusy=true;controls.forEach(b=>b.disabled=true);try{await request('/api/market/orders/'+current.order+'/chat/'+current.worker+'/image',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});if(chatCurrent===current){clearChatImage();await refreshMarketChat(true);refreshChatInbox(true);}}catch(e){if(chatCurrent===current)$('#marketChatError').textContent=e.message;}finally{chatBusy=false;controls.forEach(b=>b.disabled=false);}};
 $('#chatRetry').onclick=()=>refreshMarketChat(true);
 $('#chatOrderLink').onclick=async()=>{if(!chatCurrent)return;const id=chatCurrent.order;try{await marketDetail(id);}catch(e){notice(e.message);}};
 $('#chatMessageInput').oninput=e=>{$('#chatMessageCount').textContent=e.target.value.length+' / 2000';};
@@ -707,7 +711,8 @@ $('#marketChatMessages').onscroll=e=>{$('#chatJumpBottom').hidden=e.target.scrol
 $('#chatJumpBottom').onclick=()=>{$('#marketChatMessages').scrollTop=$('#marketChatMessages').scrollHeight;};
 $('#marketChatForm').onsubmit=async e=>{e.preventDefault();if(!chatCurrent||chatBusy)return;const c=chatCurrent,b=e.submitter,field=e.target.elements.message,message=field.value.trim();if(!message)return;chatBusy=true;b.disabled=true;field.disabled=true;try{await api('/api/market/orders/'+c.order+'/chat/'+c.worker,'POST',{message});if(chatCurrent!==c)return;e.target.reset();$('#chatMessageCount').textContent='0 / 2000';await refreshMarketChat(true);refreshChatInbox(true);}catch(e){if(chatCurrent===c)$('#marketChatError').textContent=e.message;}finally{chatBusy=false;b.disabled=false;field.disabled=false;if(chatCurrent===c)field.focus();}};
 $('#marketChatDialog').addEventListener('close',()=>{if(chatCurrent&&!chatCurrent.inline)resetChat();});
-setInterval(()=>{if(!document.hidden){refreshMarketChat();if(document.body.dataset.workspace==='yes')refreshChatInbox();}},7000);
+setInterval(()=>{if(!document.hidden){refreshMarketChat();if(isChatCenter())refreshChatInbox();}},7000);
+setInterval(()=>{if(!document.hidden&&document.body.dataset.workspace==='yes'&&!isChatCenter())refreshChatInbox();},20000);
 function openMarketReport(kind,target,secondary=''){reportTarget={kind,target,secondary};$('#marketReportForm').reset();$('#marketReportError').textContent='';$('#marketReportDialog').showModal();}
 $('#marketReportForm').onsubmit=async e=>{e.preventDefault();const f=e.target.elements,b=e.submitter;b.disabled=true;try{await api('/api/market/reports','POST',{...reportTarget,reason:f.reason.value,detail:f.detail.value});$('#marketReportDialog').close();notice(t('Жалоба отправлена на рассмотрение'));}catch(e){$('#marketReportError').textContent=e.message;}finally{b.disabled=false;}};
 async function loadAdminReports(){try{const rows=await api('/api/admin/reports?status='+$('#adminReportStatus').value),n=$('#adminReportList');n.replaceChildren();for(const r of rows){const c=el('article',undefined,'activity-item');c.append(el('strong',reportKinds[r.kind]+' · '+reportReasons[r.reason]),el('small',r.reporter_email),el('p',r.detail),el('pre',JSON.stringify(JSON.parse(r.snapshot),null,2),'report-snapshot'));if(r.decision)c.append(el('p',r.decision));if(r.status==='open')c.append(button('Рассмотреть',()=>{adminReportId=r.id;$('#adminReportDecisionForm').reset();$('#adminReportDecisionError').textContent='';$('#adminReportDecisionDialog').showModal();}));n.append(c);}if(!rows.length)n.append(el('p','Жалоб с таким статусом нет.'));$('#adminReportError').textContent='';}catch(e){$('#adminReportError').textContent=e.message;}}

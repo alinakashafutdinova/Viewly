@@ -12,7 +12,7 @@ export const rules=[
  'Viewly пока не проводит платежи и не гарантирует оплату. Бюджет является предложением, а не защищённым депозитом.'
 ];
 const uuid=/^[a-f0-9-]{36}$/;
-export function marketHandler({query,all,run,transaction,user,input,json,fail,text,lock,limit,send,folder,path,secure,mailer}){
+export function marketHandler({query,all,run,transaction,user,input,json,fail,text,lock,limit,send,folder,path,secure,mailer,storeChatImage}){
  const now=()=>Date.now();
  const optional=(v,max)=>typeof v==='string'&&v.length<=max?v.trim():fail(400,'Проверьте заполнение полей');
  const block=async id=>!!await query('SELECT owner FROM account_blocks WHERE owner=?',id);
@@ -70,7 +70,7 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
   const chatRead=/^\/api\/market\/orders\/([a-f0-9-]{36})\/chat\/([a-f0-9-]{36})\/read$/.exec(p);
   if(chatRead&&m==='POST'){
    const [,id,worker]=chatRead,release=lock(u.id);try{
-    const order=await getOrder(id);await thread(order,worker,u);const b=await input(req),ids=b.ids;
+    const order=await getOrder(id);await thread(order,worker,u);const b=await input(req,24000),ids=b.ids;
     if(!Array.isArray(ids)||ids.length>500||ids.some(x=>typeof x!=='string'||!uuid.test(x)))fail(400,'Некорректные сообщения');
     const unique=[...new Set(ids)];if(!unique.length){json(res,{ok:true});return true;}
     const rows=await all('SELECT mm.id FROM market_messages mm WHERE mm.order_id=? AND mm.worker=? AND mm.author<>? AND mm.id IN ('+unique.map(()=>'?').join(',')+') AND NOT EXISTS (SELECT 1 FROM market_message_reads rr WHERE rr.message_id=mm.id)',id,worker,u.id,...unique);
@@ -78,13 +78,30 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
     json(res,{ok:true});return true;
    }finally{release();}
   }
+  const chatImage=/^\/api\/market\/orders\/([a-f0-9-]{36})\/chat\/([a-f0-9-]{36})\/image(?:\/([a-f0-9-]{36}))?$/.exec(p);
+  if(chatImage){
+   const [,id,worker,image]=chatImage;
+   if(m==='GET'&&image){const order=await getOrder(id);await thread(order,worker,u);if(!await query('SELECT a.message_id FROM market_chat_images a JOIN market_messages mm ON mm.id=a.message_id WHERE a.message_id=? AND mm.order_id=? AND mm.worker=?',image,id,worker))fail(404,'Изображение не найдено');await send(res,path.join(folder(image),'cover.jpg'),'image/jpeg');return true;}
+   if(m!=='POST'||image)fail(405,'Метод не поддерживается');
+   const release=lock(u.id);let unlockOrder;try{
+    unlockOrder=lock('market:'+id);await ready(u);limit('market-chat:'+u.id,30,60000);
+    const order=await getOrder(id),access=await thread(order,worker,u);if(!access.writable)fail(409,'Переписка доступна только для чтения');
+    if(Number((await query('SELECT COUNT(*) n FROM market_messages WHERE order_id=? AND worker=?',id,worker)).n)>=500)fail(409,'Лимит сообщений достигнут');
+    if(Number((await query('SELECT COUNT(*) n FROM market_chat_images a JOIN market_messages mm ON mm.id=a.message_id WHERE mm.order_id=? AND mm.worker=?',id,worker)).n)>=50)fail(409,'Максимум 50 фотографий на диалог');
+    const messageId=randomUUID(),recipient=u.id===order.owner?worker:order.owner;
+    await storeChatImage(req,u,messageId,async size=>{
+     const pending=await query("SELECT id FROM market_notices WHERE owner=? AND order_id=? AND kind='message' AND seen=0 AND created>? LIMIT 1",recipient,id,now()-60000);
+     await transaction([['INSERT INTO market_messages(id,order_id,worker,author,message,created) VALUES(?,?,?,?,?,?)',messageId,id,worker,u.id,'📎 Фото',now()],['INSERT INTO market_chat_images(message_id,owner,bytes) VALUES(?,?,?)',messageId,u.id,size],...(!pending?[note(recipient,id,'message')]:[])]);
+    });json(res,{id:messageId},201);return true;
+   }finally{unlockOrder?.();release();}
+  }
   const chat=/^\/api\/market\/orders\/([a-f0-9-]{36})\/chat\/([a-f0-9-]{36})$/.exec(p);
   if(chat&&['GET','POST'].includes(m)){
    const [,id,worker]=chat;
    if(m==='GET'){
     const order=await getOrder(id),access=await thread(order,worker,u);
-    const rows=await all('SELECT mm.id,mm.author,mm.message,mm.created,rr.read_at FROM market_messages mm LEFT JOIN market_message_reads rr ON rr.message_id=mm.id WHERE mm.order_id=? AND mm.worker=? ORDER BY mm.created,mm.id LIMIT 500',id,worker);
-    json(res,{title:order.title,peer:(await profile(u.id===order.owner?worker:order.owner)).name,writable:access.writable,messages:rows.map(r=>({...r,mine:r.author===u.id,created:Number(r.created),read:r.read_at!==null,read_at:undefined}))});return true;
+    const rows=await all('SELECT mm.id,mm.author,mm.message,mm.created,rr.read_at,ci.message_id AS image_id FROM market_messages mm LEFT JOIN market_message_reads rr ON rr.message_id=mm.id LEFT JOIN market_chat_images ci ON ci.message_id=mm.id WHERE mm.order_id=? AND mm.worker=? ORDER BY mm.created,mm.id LIMIT 500',id,worker);
+    json(res,{title:order.title,peer:(await profile(u.id===order.owner?worker:order.owner)).name,writable:access.writable,messages:rows.map(r=>({...r,mine:r.author===u.id,created:Number(r.created),read:r.read_at!==null,read_at:undefined,image:r.image_id?'/api/market/orders/'+id+'/chat/'+worker+'/image/'+r.image_id:null,image_id:undefined}))});return true;
    }
    const release=lock(u.id);let unlockOrder;try{
     unlockOrder=lock('market:'+id);await ready(u);limit('market-chat:'+u.id,30,60000);

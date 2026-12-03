@@ -1252,6 +1252,7 @@ Object.assign(messages,{
   "Начните с уточнения деталей заказа.": "Start by discussing the order details.",
   "Переписка появится после отклика на заказ.": "A conversation appears after an offer is made."
 });
+Object.assign(messages,{'Прикрепить фото':'Attach photo','＋ Фото':'+ Photo','Отправить фото':'Send photo','Фото в переписке':'Photo in conversation','Открыть фотографию':'Open photo','Выберите PNG, JPEG или WebP до 5 МБ':'Choose PNG, JPEG or WebP up to 5 MB','Максимум 50 фотографий на диалог':'Maximum 50 photos per conversation'});
 export const translate=(value,lang='ru')=>{
   if(lang==='ru'||typeof value!=='string')return value;
   const dict=Object.hasOwn(dictionaries,lang)?dictionaries[lang]:null;return dict&&Object.hasOwn(dict,value)?dict[value]:Object.hasOwn(messages,value)?messages[value]:value;

@@ -103,6 +103,7 @@ try{
   const browserChat=await(await chatContext.request.get(origin+'/api/market/orders/'+browserOrder.id+'/chat/'+chatWorker.id)).json();assert.equal(browserChat.messages[0].message,'Hello from browser');
   assert.equal((await chatContext.request.post(origin+'/api/market/orders/'+browserOrder.id+'/chat/'+chatWorker.id,{data:{message:'Hello customer'}})).status(),201);
   await page.locator('#marketChatMessages').getByText('Hello customer',{exact:true}).waitFor({timeout:15000});
+  await page.locator('#chatImageInput').setInputFiles({name:'reference.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0uUAAAAASUVORK5CYII=','base64')});await page.locator('#chatSendImage').click();await page.locator('#marketChatMessages .chat-image-link img').waitFor();
   await page.screenshot({path:'test-artifacts/market-chat.png',fullPage:true,animations:'disabled'});
   await page.locator('#marketChatMessages .chat-bubble').filter({hasText:'Hello customer'}).getByRole('button',{name:'Пожаловаться',exact:true}).click();
   await page.locator('#marketReportForm textarea').fill('Browser moderation test');await page.locator('#marketReportForm button[type=submit]').click();await page.locator('#marketReportDialog').waitFor({state:'hidden'});

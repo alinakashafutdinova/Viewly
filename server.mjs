@@ -29,7 +29,7 @@ async function entitlement(owner){return effectivePlan(await query('SELECT plan,
 async function billing(owner){const plan=await entitlement(owner),request=await query('SELECT plan,created FROM plan_requests WHERE owner=?',owner);const projectCount=Number((await query('SELECT COUNT(*) n FROM projects WHERE owner=?',owner)).n),leadCount=Number((await query('SELECT COUNT(*) n FROM portfolio_leads WHERE owner=?',owner)).n);return {plan,request:request?{...request,created:Number(request.created)}:null,usage:{projects:projectCount,leads:leadCount,storageBytes:await usage(owner)},plans:Object.values(plans),billingMode:'manual',trialAvailable:process.env.VIEWLY_TRIALS==='1'&&(!mailer.enabled&&!secure||!!(await query('SELECT verified_at FROM users WHERE id=?',owner))?.verified_at)&&plan.id==='free'&&!await query('SELECT owner FROM trials WHERE owner=?',owner)&&!await query('SELECT id FROM subscription_events WHERE owner=? AND plan<>? LIMIT 1',owner,'free')};}
 const busyOwners=new Set();
 function lock(owner){if(busyOwners.has(owner))fail(409,'Другая операция с проектом ещё выполняется');busyOwners.add(owner);return ()=>busyOwners.delete(owner);}
-async function usage(owner){const r=await query('SELECT COALESCE(SUM(files.stored_bytes),0) n FROM files JOIN projects ON projects.id=files.project WHERE projects.owner=?',owner);const images=await query('SELECT COALESCE(SUM(bytes),0) n FROM portfolio_images WHERE owner=?',owner);return Number(r.n)+Number(images.n);}
+async function usage(owner){const r=await query('SELECT COALESCE(SUM(files.stored_bytes),0) n FROM files JOIN projects ON projects.id=files.project WHERE projects.owner=?',owner);const images=await query('SELECT COALESCE(SUM(bytes),0) n FROM portfolio_images WHERE owner=?',owner);const chatImages=await query('SELECT COALESCE(SUM(bytes),0) n FROM market_chat_images WHERE owner=?',owner);return Number(r.n)+Number(images.n)+Number(chatImages.n);}
 async function removeFolder(id){try{await rm(folder(id),{recursive:true,force:true});}catch(e){console.error('Storage cleanup failed for',id,e.code);}}
 const TTL=7*24*3600*1000;
 const secure=process.env.NODE_ENV==='production';
@@ -253,7 +253,22 @@ async function financeList(owner){
   const opening=await all('SELECT l.currency,SUM(l.paid_minor-COALESCE((SELECT SUM(cp.amount_minor) FROM crm_payments cp WHERE cp.deal_id=l.id),0)) AS amount_minor FROM portfolio_leads l WHERE l.owner=? GROUP BY l.currency',owner);
   return {payments,expenses,opening:financeRows(opening)};
 }
-const handleMarket=marketHandler({query,all,run,transaction,user,input,json,fail,text,lock,limit,send,folder,path,secure,mailer});
+
+async function storeChatImage(req,u,id,commit){
+ if(!String(req.headers['content-type']||'').startsWith('application/octet-stream'))fail(415,'Ожидается изображение');
+ if(rendering>=2)fail(503,'Обработка занята. Повторите позже.');
+ const dir=folder(id);rendering++;
+ try{
+  const bytes=await body(req,5*1024*1024);if(!bytes.length)fail(400,'Пустой файл');
+  await mkdir(dir,{mode:0o700});await writeFile(path.join(dir,'source'),bytes,{mode:0o600});
+  try{await execute(process.env.PYTHON||path.join(root,'.venv','bin','python'),[path.join(root,'portfolio-image.py'),dir],{timeout:20000,maxBuffer:16384});}catch{fail(422,'Выберите статичное изображение PNG, JPEG или WebP');}
+  await rm(path.join(dir,'source'),{force:true});
+  const size=(await stat(path.join(dir,'cover.jpg'))).size;
+  if(await usage(u.id)+size>(await entitlement(u.id)).storageBytes)fail(413,'Недостаточно места в хранилище');
+  await commit(size);
+ }catch(e){await removeFolder(id);throw e;}finally{rendering--;}
+}
+const handleMarket=marketHandler({query,all,run,transaction,user,input,json,fail,text,lock,limit,send,folder,path,secure,mailer,storeChatImage});
 const app=http.createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
