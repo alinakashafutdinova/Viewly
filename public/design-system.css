@@ -244,3 +244,5 @@ body button.tal-calendar-day[data-today=true]{border-color:var(--accent)}
 body button.tal-calendar-day[aria-pressed=true]{background:var(--brand-lime);color:var(--brand-ink);border-color:var(--brand-lime)}
 body .tal-calendar .actions{margin:0;gap:8px}
 body .tal-calendar .actions button{flex:1;min-height:44px}
+
+body .tal-date-field{min-width:0;display:grid;align-content:start;gap:4px}body .tal-date-field label{min-width:0;margin:0}body .tal-date-field .tal-calendar-open{margin:0}
