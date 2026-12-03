@@ -3,6 +3,7 @@ import { openDatabase } from './db.mjs';
 import { plans,effectivePlan } from './plans.mjs';
 import {createMailer,validMailbox} from './mail.mjs';
 import {marketHandler} from './market.mjs';
+import {createRealtime} from './realtime.mjs';
 import {normalizeSettings,readSettings,filterKey,eventStatement} from './notifications.mjs';
 import {localizeHtml,translate,normalizeLanguage} from './i18n.mjs';
 import { normalizePortfolio, normalizeLead, publicPage, imageIds } from './portfolio.mjs';
@@ -290,13 +291,15 @@ async function storeChatImage(req,u,id,commit){
   await commit(size);
  }catch(e){await removeFolder(id);throw e;}finally{rendering--;}
 }
-const handleMarket=marketHandler({query,all,run,transaction,user,input,json,fail,text,lock,limit,send,folder,path,secure,mailer,storeChatImage});
+const realtime=createRealtime();
+const marketTransaction=async statements=>{const result=await transaction(statements);const targets=statements.filter(row=>String(row[0]).startsWith('INSERT INTO market_notices(')).map(row=>realtime.personal(row[2]));if(targets.length)void realtime.publish(targets,'account-changed');return result;};
+const handleMarket=marketHandler({query,all,run,transaction:marketTransaction,user,input,json,fail,text,lock,limit,send,folder,path,secure,mailer,storeChatImage,realtime});
 const app=http.createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Frame-Options','DENY');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"+(realtime.enabled?"; connect-src 'self' wss://ws-"+realtime.config.cluster+".pusher.com":""));
   let unlock,lang='ru';
   try{
     const url=new URL(req.url,'http://localhost'),p=url.pathname,m=req.method;
@@ -317,6 +320,9 @@ const app=http.createServer(async(req,res)=>{
     if(m==='GET'&&p==='/service-catalog.mjs')return await send(res,path.join(root,'service-catalog.mjs'),'text/javascript; charset=utf-8');
     if(m==='GET'&&p==='/i18n.mjs')return await send(res,path.join(root,'i18n.mjs'),'text/javascript; charset=utf-8');
     if(m==='GET'&&p==='/date-picker.js')return await send(res,path.join(root,'public','date-picker.js'),'text/javascript; charset=utf-8');
+    if(m==='GET'&&p==='/pusher-client.js'&&realtime.enabled)return await send(res,path.join(root,'node_modules','pusher-js','dist','web','pusher.min.js'),'text/javascript; charset=utf-8');
+    if(m==='GET'&&p==='/api/realtime/config'){await user(req);return json(res,realtime.config);}
+    if(m==='POST'&&p==='/api/realtime/auth'){const u=await user(req);limit('realtime-auth:'+u.id,60,60000);const b=await input(req),auth=realtime.authorize(u.id,b.socket_id,b.channel_name);if(!auth)fail(403,'Канал недоступен');return json(res,auth);}
     if(m==='GET'&&p==='/app.js')return await send(res,path.join(root,'public','app.js'),'text/javascript; charset=utf-8');
     if(m==='GET'&&p==='/manifest.webmanifest')return await send(res,path.join(root,'public','manifest.webmanifest'),'application/manifest+json; charset=utf-8');
     if(m==='GET'&&p==='/sw.js')return await send(res,path.join(root,'public','sw.js'),'text/javascript; charset=utf-8');
