@@ -197,7 +197,8 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
    const offers=r.owner===u.id?await all('SELECT f.worker,f.message,f.created,p.name FROM market_offers f JOIN market_profiles p ON p.owner=f.worker WHERE f.order_id=? AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=f.worker) ORDER BY f.created DESC LIMIT 100',id):[];
    const offered=!!await query('SELECT worker FROM market_offers WHERE order_id=? AND worker=?',id,u.id);
    const reviewed=!!await query('SELECT author FROM market_reviews WHERE order_id=? AND author=?',id,u.id);
-   json(res,{...await card(r,u),offers,offered,reviewed,invited:!!await query("SELECT worker FROM market_invitations WHERE order_id=? AND worker=? AND status='pending'",id,u.id),viewer_id:u.id});return true;
+   const workspace=r.worker&&(r.owner===u.id||r.worker===u.id)?await query('SELECT project_id,lead_id,review_enabled FROM market_workspaces WHERE order_id=?',id):null;
+   json(res,{...await card(r,u),workspace:r.worker===u.id?{project_id:workspace?.project_id||null,lead_id:workspace?.lead_id||null,review_enabled:!!workspace?.project_id&&!!Number(workspace.review_enabled)}:r.owner===u.id?{review_enabled:!!workspace?.project_id&&!!Number(workspace.review_enabled)}:null,offers,offered,reviewed,invited:!!await query("SELECT worker FROM market_invitations WHERE order_id=? AND worker=? AND status='pending'",id,u.id),viewer_id:u.id});return true;
   }
   if(m!=='POST'||!action||image)fail(405,'Метод не поддерживается');
   const releaseOwner=lock(u.id);let releaseOrder;
@@ -215,7 +216,7 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
     await transaction([['UPDATE market_orders SET worker=?,status=? WHERE id=?',b.worker,'active',id],note(b.worker,id,'assigned')]);
    }else if(action==='complete'||action==='cancel'){
     if(r.owner!==u.id||action==='complete'&&r.status!=='active'||action==='cancel'&&r.status!=='open')fail(409,'Действие недоступно');
-    await transaction([['UPDATE market_orders SET status=? WHERE id=?',action==='complete'?'completed':'cancelled',id],...(r.worker?[note(r.worker,id,action)]:[])]);
+    await transaction([['UPDATE market_orders SET status=? WHERE id=?',action==='complete'?'completed':'cancelled',id],...(r.worker?[note(r.worker,id,action)]:[]),...(action==='complete'?[["UPDATE portfolio_leads SET stage='done' WHERE id IN (SELECT lead_id FROM market_workspaces WHERE order_id=?) AND owner=? AND stage='active'",id,r.worker]]:[])]);
    }else if(action==='review'){
     if(r.status!=='completed'||![r.owner,r.worker].includes(u.id))fail(403,'Отзыв доступен после завершения заказа');
     if(!Number.isInteger(b.rating)||b.rating<1||b.rating>5)fail(400,'Оценка от 1 до 5');

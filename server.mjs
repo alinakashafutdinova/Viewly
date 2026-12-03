@@ -170,7 +170,15 @@ async function owned(req,id){
 }
 const accessKey=randomBytes(32);
 function accessSignature(p,expiry){return createHmac('sha256',accessKey).update(p.share_hash+':'+p.share_password+':'+expiry).digest('hex');}
+
+async function orderReviewProject(req){
+ const id=req.headers['x-viewly-order-review'];if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))fail(404,'Проект недоступен');
+ const u=await user(req);
+ const p=await query("SELECT p.* FROM market_workspaces w JOIN market_orders o ON o.id=w.order_id JOIN projects p ON p.id=w.project_id AND p.owner=o.worker WHERE o.id=? AND o.owner=? AND o.status IN ('active','completed') AND w.review_enabled=1 AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=o.worker)",id,u.id);
+ if(!p)fail(404,'Проект недоступен');return p;
+}
 async function shared(req,unlockOnly=false){
+  if(req.headers['x-viewly-order-review']!==undefined){if(unlockOnly||req.headers['x-viewly-share']!==undefined)fail(404,'Проект недоступен');return orderReviewProject(req);}
   const t=req.headers['x-viewly-share'];
   if(typeof t!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(t))fail(404,'Ссылка недействительна');
   const p=await query('SELECT * FROM projects WHERE share_hash=? AND expires>?',hash(t),now());
@@ -210,7 +218,8 @@ async function project(p,owner=true){
   (SELECT COUNT(*) FROM feedback WHERE file_id=f.id AND kind='comment' AND resolved=0) AS open_comments
   FROM files f WHERE f.project=? ORDER BY COALESCE(f.version_group,f.id),f.version_no DESC`,p.id);
   const seen=new Set();
-  return {id:p.id,title:p.title,client:p.client,expires:p.expires,released:!!p.released,created:p.created,...(owner?{passwordProtected:!!p.share_password,viewCount:Number(p.view_count),lastView:Number(p.last_view)}:{}),files:files.map(f=>{const latest=!seen.has(f.version_group);seen.add(f.version_group);return {...f,version_no:Number(f.version_no),is_latest:latest,open_comments:Number(f.open_comments)};})};
+  const workspace=owner?await query('SELECT order_id,lead_id,review_enabled FROM market_workspaces WHERE project_id=?',p.id):null;
+  return {id:p.id,title:p.title,client:p.client,expires:p.expires,...(workspace?{marketOrder:workspace.order_id,marketLead:workspace.lead_id,marketReview:!!Number(workspace.review_enabled)}:{}),released:!!p.released,created:p.created,...(owner?{passwordProtected:!!p.share_password,viewCount:Number(p.view_count),lastView:Number(p.last_view)}:{}),files:files.map(f=>{const latest=!seen.has(f.version_group);seen.add(f.version_group);return {...f,version_no:Number(f.version_no),is_latest:latest,open_comments:Number(f.open_comments)};})};
 }
 async function feedbackAccess(req,mode,id){
   const f=await query('SELECT * FROM files WHERE id=?',id);
@@ -552,6 +561,33 @@ const app=http.createServer(async(req,res)=>{
       const raw=token();await transaction([['DELETE FROM telegram_pairs WHERE owner=?',u.id],['INSERT INTO telegram_pairs(owner,digest,expires,lang) VALUES(?,?,?,?)',u.id,hash(raw),now()+600000,lang]]);
       return json(res,{link:'https://t.me/'+bot+'?start='+raw},201);
     }
+
+    const workspaceRoute=/^\/api\/market\/orders\/([a-f0-9-]{36})\/workspace$/.exec(p);
+    if(workspaceRoute&&m==='POST'){
+      const u=await user(req);unlock=lock(u.id);
+      const id=workspaceRoute[1],b=await input(req),o=await query("SELECT o.*,c.name AS customer_name FROM market_orders o JOIN market_profiles c ON c.owner=o.owner WHERE o.id=? AND o.worker=? AND o.status IN ('active','completed') AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=o.owner)",id,u.id);
+      if(!o)fail(404,'Заказ недоступен');
+      const existing=await query('SELECT * FROM market_workspaces WHERE order_id=?',id);
+      if(b.action==='review'){
+        if(!existing?.project_id||typeof b.enabled!=='boolean')fail(400,'Сначала создайте рабочий проект');
+        await transaction([['UPDATE market_workspaces SET review_enabled=? WHERE order_id=?',Number(b.enabled),id],...(!b.enabled?[['UPDATE projects SET released=0 WHERE id=?',existing.project_id]]:[])]);
+        return json(res,{ok:true});
+      }
+      if(b.action!=='create')fail(400,'Некорректное действие');
+      if(existing?.project_id&&existing?.lead_id)return json(res,{project_id:existing.project_id,lead_id:existing.lead_id});
+      const plan=await entitlement(u.id),pid=existing?.project_id||randomUUID(),lid=existing?.lead_id||randomUUID(),statements=[];
+      if(!existing?.project_id){
+        if(Number((await query('SELECT COUNT(*) n FROM projects WHERE owner=?',u.id)).n)>=plan.projects)fail(409,'Достигнут лимит проектов');
+        statements.push(['INSERT INTO projects(id,owner,title,client,created) VALUES(?,?,?,?,?)',pid,u.id,o.title,o.customer_name,now()]);
+      }
+      if(!existing?.lead_id){
+        if(Number((await query('SELECT COUNT(*) n FROM portfolio_leads WHERE owner=?',u.id)).n)>=plan.leads)fail(409,'Достигнут лимит заявок');
+        statements.push(['INSERT INTO portfolio_leads(id,owner,name,contact,message,deal_title,stage,currency,amount_minor,paid_minor,deadline,notes,created,source,project_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',lid,u.id,o.customer_name,'',o.description.slice(0,1000),o.title,o.status==='completed'?'done':'active',o.currency,Number(o.budget),0,o.deadline,'',now(),'market',pid]);
+      }else if(!existing?.project_id)statements.push(['UPDATE portfolio_leads SET project_id=? WHERE id=? AND owner=?',pid,lid,u.id]);
+      if(existing)statements.push(['UPDATE market_workspaces SET project_id=?,lead_id=?,review_enabled=? WHERE order_id=?',pid,lid,existing.project_id?Number(existing.review_enabled):0,id]);
+      else statements.push(['INSERT INTO market_workspaces(order_id,project_id,lead_id,review_enabled) VALUES(?,?,?,0)',id,pid,lid]);
+      await transaction(statements);return json(res,{project_id:pid,lead_id:lid},201);
+    }
     if(await handleMarket(req,res,p,m,url,ip))return;
     if(p.startsWith('/api/admin/')){
       const u=await admin(req);
@@ -825,7 +861,7 @@ const app=http.createServer(async(req,res)=>{
     if(m==='GET'&&p==='/api/shared'){
       const proj=await shared(req);
       const result=await project(proj,false);
-      await run('UPDATE projects SET view_count=view_count+1,last_view=? WHERE id=? AND share_hash=?',now(),proj.id,proj.share_hash);
+      if(req.headers['x-viewly-order-review']!==undefined)await run('UPDATE projects SET view_count=view_count+1,last_view=? WHERE id=?',now(),proj.id);else await run('UPDATE projects SET view_count=view_count+1,last_view=? WHERE id=? AND share_hash=?',now(),proj.id,proj.share_hash);
       await logActivity(proj.id,'viewed');
       return json(res,result);
     }

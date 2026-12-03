@@ -1253,6 +1253,24 @@ Object.assign(messages,{
   "Переписка появится после отклика на заказ.": "A conversation appears after an offer is made."
 });
 Object.assign(messages,{'Прикрепить фото':'Attach photo','＋ Фото':'+ Photo','Отправить фото':'Send photo','Фото в переписке':'Photo in conversation','Открыть фотографию':'Open photo','Выберите PNG, JPEG или WebP до 5 МБ':'Choose PNG, JPEG or WebP up to 5 MB','Максимум 50 фотографий на диалог':'Maximum 50 photos per conversation'});
+Object.assign(messages,{
+  "Рабочее пространство": "Workspace",
+  "Создайте приватный проект и сделку CRM из этого заказа. Бюджет не считается оплатой.": "Create a private project and CRM deal from this order. The budget is not a payment.",
+  "Проект связан с заказом. Загрузите работы, затем откройте доступ заказчику.": "The project is linked to the order. Upload your work, then grant the customer access.",
+  "Создать рабочий проект": "Create workspace",
+  "Открыть рабочий проект": "Open workspace",
+  "Закрыть доступ заказчику": "Revoke customer access",
+  "Открыть доступ заказчику": "Grant customer access",
+  "Открыть доступ заказчику?": "Grant customer access?",
+  "Заказчик увидит защищённые превью всех файлов этого проекта. Исходники доступны только при отдельном разрешении.": "The customer will see protected previews of all files. Originals require separate permission.",
+  "Исполнитель открыл доступ к защищённому проекту.": "The specialist has granted access to the protected project.",
+  "Исполнитель ещё не открыл доступ к работам.": "The specialist has not granted access to the work yet.",
+  "Перейти к согласованию": "Review work",
+  "Доступ через ваш заказ": "Access through your order",
+  "← К заказу": "← Back to order",
+  "Заказ Viewly": "Viewly order",
+  "Сначала создайте рабочий проект": "Create a workspace first"
+});
 export const translate=(value,lang='ru')=>{
   if(lang==='ru'||typeof value!=='string')return value;
   const dict=Object.hasOwn(dictionaries,lang)?dictionaries[lang]:null;return dict&&Object.hasOwn(dict,value)?dict[value]:Object.hasOwn(messages,value)?messages[value]:value;

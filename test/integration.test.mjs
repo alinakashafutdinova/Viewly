@@ -461,11 +461,13 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     assert.equal((await(await status('/api/market/reports',200,'GET',undefined,owner)).json()).find(x=>x.id===report).status,'dismissed');
     await status(orderPath+'/assign',403,'POST',{worker:workerId},other);
     await status(orderPath+'/assign',200,'POST',{worker:workerId},owner);
+    const workspacePath=orderPath+'/workspace';await status(workspacePath,404,'POST',{action:'create'},owner);const workspace=await(await status(workspacePath,201,'POST',{action:'create'},other)).json();const duplicate=await(await status(workspacePath,200,'POST',{action:'create'},other)).json();assert.deepEqual(duplicate,workspace);const linkedDeal=(await(await status('/api/crm',200,'GET',undefined,other)).json()).find(x=>x.id===workspace.lead_id);assert.equal(linkedDeal.project_id,workspace.project_id);assert.equal(linkedDeal.paid_minor,0);assert.equal(linkedDeal.source,'market');const reviewHeaders={...owner,'X-Viewly-Order-Review':order};await status('/api/shared',404,'GET',undefined,reviewHeaders);await status(workspacePath,200,'POST',{action:'review',enabled:true},other);assert.equal((await(await status('/api/shared',200,'GET',undefined,reviewHeaders)).json()).id,workspace.project_id);await status('/api/shared',404,'GET',undefined,{...operator,'X-Viewly-Order-Review':order});await status(workspacePath,200,'POST',{action:'review',enabled:false},other);await status('/api/shared',404,'GET',undefined,reviewHeaders);
     runSchedule();runSchedule();
     for(const headers of [owner,other])assert.equal((await(await status('/api/notifications',200,'GET',undefined,headers)).json()).items.filter(x=>x.kind==='deadline'&&x.ref===order).length,1);
 
     await status(orderPath+'/complete',409,'POST',{},other);
     await status(orderPath+'/complete',200,'POST',{},owner);
+    assert.equal((await(await status('/api/crm',200,'GET',undefined,other)).json()).find(x=>x.id===workspace.lead_id).stage,'done');
     await status(chatPath,409,'POST',{message:'Closed'},other);
     assert.equal((await(await status(chatPath,200,'GET',undefined,owner)).json()).writable,false);
     await status(orderPath+'/review',200,'POST',{rating:5,message:'Excellent worker'},owner);
