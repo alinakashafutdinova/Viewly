@@ -53,11 +53,49 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
   return result;
  }
  function snapshot(row){return row?JSON.parse(row):null;}
+ async function orderPlan(id){const row=await query('SELECT revision,stages,history FROM market_order_plans WHERE order_id=?',id);return row?{revision:Number(row.revision),stages:JSON.parse(row.stages),history:JSON.parse(row.history)}:{revision:0,stages:[],history:[]};}
+ const planDate=(value,max)=>{if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value||value<'1900-01-01'||value>max)fail(400,'Срок этапа должен быть действительной датой не позднее срока заказа');return value;};
  const reasons=['spam','fraud','abuse','rights','privacy','other'];
  return async function handle(req,res,p,m,url,ip){
   if(p==='/api/market/rules'&&m==='GET'){json(res,{version:RULES_VERSION,rules,categories});return true;}
   if(!p.startsWith('/api/market/'))return false;
   const u=await user(req);
+  const planRoute=/^\/api\/market\/orders\/([a-f0-9-]{36})\/plan$/.exec(p);
+  if(planRoute){
+   const id=planRoute[1];
+   if(m==='GET'){const r=await getOrder(id);await visible(r,u);if(!r.worker||![r.owner,r.worker].includes(u.id))fail(404,'План недоступен');json(res,await orderPlan(id));return true;}
+   if(m!=='POST')fail(405,'Метод не поддерживается');
+   const release=lock('market:'+id);try{
+    const r=await getOrder(id);await visible(r,u);if(!r.worker||![r.owner,r.worker].includes(u.id))fail(404,'План недоступен');
+    if(r.status!=='active')fail(409,'План доступен для изменений только в активном заказе');
+    await ready(u);limit('market-plan:'+u.id,90,60000);
+    const b=await input(req),plan=await orderPlan(id),worker=r.worker===u.id;
+    if(b.revision!==plan.revision)fail(409,'План изменился. Обновите заказ и повторите действие');
+    const stage=plan.stages.find(x=>x.id===b.stage_id);let event,title,comment='';
+    if(b.action==='create'||b.action==='edit'){
+     if(!worker)fail(403,'План составляет исполнитель');
+     if(b.action==='create'&&plan.stages.length>=12)fail(400,'До 12 этапов на заказ');
+     if(b.action==='edit'&&(!stage||!['pending','changes'].includes(stage.status)))fail(409,'Этот этап нельзя редактировать');
+     if(!Array.isArray(b.tasks)||b.tasks.length>8)fail(400,'До 8 пунктов чек-листа');
+     const labels=b.tasks.map(x=>text(x,120));if(new Set(labels).size!==labels.length)fail(400,'Пункты чек-листа не должны повторяться');
+     const entry={id:stage?.id||randomUUID(),title:text(b.title,100),description:optional(b.description??'',600),deadline:planDate(b.deadline,r.deadline),status:stage?.status||'pending',tasks:labels.map(label=>({id:stage?.tasks.find(x=>x.label===label)?.id||randomUUID(),label,done:stage?.tasks.find(x=>x.label===label)?.done||false})),feedback:stage?.feedback||''};
+     if(b.action==='edit')plan.stages[plan.stages.indexOf(stage)]=entry;else plan.stages.push(entry);event=b.action;title=entry.title;
+    }else{
+     if(!stage)fail(404,'Этап не найден');title=stage.title;
+     if(b.action==='delete'){if(!worker||stage.status!=='pending')fail(403,'Удалить можно только этап, который ещё не отправлен на проверку');plan.stages=plan.stages.filter(x=>x.id!==stage.id);}
+     else if(b.action==='check'){if(!worker||!['pending','changes'].includes(stage.status))fail(403,'Чек-лист недоступен для изменений');const item=stage.tasks.find(x=>x.id===b.task_id);if(!item||typeof b.done!=='boolean')fail(400,'Некорректный пункт');item.done=b.done;comment=item.label+(item.done?' — выполнено':' — не выполнено');}
+     else if(b.action==='submit'){if(!worker||!['pending','changes'].includes(stage.status)||stage.tasks.some(x=>!x.done))fail(409,'Выполните все пункты перед отправкой на проверку');stage.status='review';comment=optional(b.comment??'',600);}
+     else if(b.action==='approve'||b.action==='changes'){if(worker||stage.status!=='review')fail(403,'Решение принимает заказчик после отправки этапа');comment=b.action==='changes'?text(b.comment,600):optional(b.comment??'',600);stage.status=b.action==='approve'?'approved':'changes';stage.feedback=comment;}
+     else fail(400,'Неизвестное действие');
+     event=b.action;
+    }
+    plan.history.push({id:randomUUID(),event,title,comment,role:worker?'specialist':'customer',created:now()});plan.history=plan.history.slice(-100);
+    const revision=plan.revision+1,stages=JSON.stringify(plan.stages),history=JSON.stringify(plan.history);
+    if(Buffer.byteLength(stages)>60000||Buffer.byteLength(history)>200000)fail(400,'Превышен размер плана');
+    const statement=plan.revision?['UPDATE market_order_plans SET revision=?,stages=?,history=? WHERE order_id=?',revision,stages,history,id]:['INSERT INTO market_order_plans(revision,stages,history,order_id) VALUES(?,?,?,?)',revision,stages,history,id];
+    await transaction([statement]);json(res,{revision,stages:plan.stages,history:plan.history});return true;
+   }finally{release();}
+  }
   if(p==='/api/market/service-packages'&&m==='GET'){json(res,{packages:await packages(u.id)});return true;}
   if(p==='/api/market/service-packages'&&m==='PUT'){const release=lock('service-packages:'+u.id);try{const b=await input(req,131072),items=normalizePackages(b.packages);await run('UPDATE users SET service_packages=? WHERE id=?',JSON.stringify(items),u.id);json(res,{packages:items});return true;}finally{release();}}
   if(p==='/api/market/offer-templates'&&m==='GET'){const row=await query('SELECT offer_templates FROM users WHERE id=?',u.id);json(res,{templates:row?.offer_templates?JSON.parse(row.offer_templates):[]});return true;}
@@ -238,6 +276,7 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
     await transaction([['UPDATE market_orders SET worker=?,status=?,budget=?,deadline=? WHERE id=?',b.worker,'active',terms?Number(accepted.price):Number(r.budget),terms?accepted.deadline:r.deadline,id],note(b.worker,id,'assigned')]);
    }else if(action==='complete'||action==='cancel'){
     if(r.owner!==u.id||action==='complete'&&r.status!=='active'||action==='cancel'&&r.status!=='open')fail(409,'Действие недоступно');
+    if(action==='complete'){const plan=await orderPlan(id);if(plan.stages.some(x=>x.status!=='approved'))fail(409,'Сначала согласуйте все этапы заказа');}
     await transaction([['UPDATE market_orders SET status=? WHERE id=?',action==='complete'?'completed':'cancelled',id],...(r.worker?[note(r.worker,id,action)]:[]),...(action==='complete'?[["UPDATE portfolio_leads SET stage='done' WHERE id IN (SELECT lead_id FROM market_workspaces WHERE order_id=?) AND owner=? AND stage='active'",id,r.worker]]:[])]);
    }else if(action==='review'){
     if(r.status!=='completed'||![r.owner,r.worker].includes(u.id))fail(403,'Отзыв доступен после завершения заказа');
