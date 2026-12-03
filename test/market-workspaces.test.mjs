@@ -38,11 +38,22 @@ test('workspace preferences, search, published order and structured offers',asyn
   await worker('/api/market/offer-templates','PUT',{templates});
   assert.deepEqual((await worker('/api/market/offer-templates')).templates,templates);
   assert.deepEqual((await customer('/api/market/offer-templates')).templates,[]);
+  const pack={id:randomUUID(),title:'Айдентика',description:'Два варианта',price:1300000,currency:'RUB',days:7,revisions:2,includes:['Логотип','Палитра'],published:true};
+  const draft={...pack,id:randomUUID(),title:'Черновик',published:false};
+  await worker('/api/market/service-packages','PUT',{packages:[pack,draft]});
+  assert.deepEqual((await worker('/api/market/service-packages')).packages,[pack,draft]);
+  assert.deepEqual((await customer('/api/market/service-packages')).packages,[]);
+  const workerId=(await worker('/api/me')).id;
+  const publicPack=(await customer('/api/market/profiles/'+workerId)).packages;
+  assert.equal(publicPack.length,1);assert.equal(publicPack[0].id,pack.id);
   const url='/api/market/orders/'+order.id;
-  await worker(url+'/offer','POST',{message:'Предложение',price:1200000,deadline:'2099-11-25'});
+  await worker(url+'/offer','POST',{message:'Предложение',price:1200000,deadline:'2099-11-25',package_id:randomUUID()},400);
+  await worker(url+'/offer','POST',{message:'Предложение',price:1200000,deadline:'2099-11-25',package_id:pack.id});
   const detail=await customer(url);assert.equal(Number(detail.offers[0].price),1200000);assert.equal(detail.offers[0].deadline,'2099-11-25');
-  assert.equal((await worker(url)).my_offer.price,1200000);
+  assert.equal(detail.offers[0].package.title,pack.title);assert.equal(detail.offers[0].package.price,1300000);assert.equal((await worker(url)).my_offer.price,1200000);
+  await worker('/api/market/service-packages','PUT',{packages:[]});
+  assert.equal((await customer(url)).offers[0].package.title,pack.title);
   await customer(url+'/assign','POST',{worker:detail.offers[0].worker});
-  const assigned=await customer(url);assert.equal(assigned.budget,1200000);assert.equal(assigned.deadline,'2099-11-25');
+  const assigned=await customer(url);assert.equal(assigned.budget,1200000);assert.equal(assigned.deadline,'2099-11-25');assert.equal(assigned.offers[0].package.title,pack.title);
  }finally{if(child.exitCode===null&&child.signalCode===null){const exited=once(child,'exit');child.kill();await exited;}await rm(data,{recursive:true,force:true});}
 });
