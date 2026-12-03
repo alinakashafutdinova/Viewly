@@ -284,7 +284,7 @@ try{
   const adminLogin=await owner.request.post(origin+'/api/login',{data:{email:'browser@example.test',password:'Browser-password-123'}});
   assert.equal(adminLogin.status(),200);
   await page.reload();await page.locator('#adminButton').click();
-  await page.locator('#adminPanel').waitFor();
+  await page.locator('#adminPanel').waitFor();await page.locator('#adminQueue .admin-queue-card').first().waitFor();await page.locator('#adminOrderSearch input[name=q]').fill('Browser test order');await page.locator('#adminOrderSearch button[type=submit]').click();await page.locator('#adminOrders .admin-order-row').filter({hasText:'Browser test order'}).getByRole('button',{name:'Подробнее',exact:true}).click();await page.locator('#adminOrderTitle').filter({hasText:'Browser test order'}).waitFor();await page.locator('#adminOrderDialog [data-close=adminOrderDialog]').click();
   await page.locator('#adminSearch').fill('target@example.test');await page.locator('#adminSearchForm button[type=submit]').click();
   const target=page.locator('.admin-user').filter({hasText:'target@example.test'});await target.waitFor();
   await target.getByRole('button',{name:'Изменить тариф',exact:true}).click();

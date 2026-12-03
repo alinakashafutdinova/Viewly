@@ -398,9 +398,12 @@ async function refreshBilling(){const seq=++billingSeq;try{const [b,history]=awa
 $('#billingButton').onclick=()=>{$('#billingError').textContent='';$('#billingCurrent').replaceChildren(el('p','Загрузка…'));$('#billingUsage').replaceChildren();$('#billingPlans').replaceChildren();$('#billingRequest').replaceChildren();$('#billingDialog').showModal();refreshBilling();};
 $('#billingDialog').addEventListener('close',()=>{billingSeq++;});
 let adminPage=1,adminSeq=0,adminSearch='',adminRequested=false,adminAction=null;
-const adminLabels={plan_changed:'Изменение тарифа',sessions_revoked:'Завершение сеансов',role_grant:'Назначение администратора',role_revoke:'Отзыв роли'};
+const adminLabels={plan_changed:'Изменение тарифа',sessions_revoked:'Завершение сеансов',role_grant:'Назначение администратора',role_revoke:'Отзыв роли',order_withdrawn:t('Заказ снят с публикации'),report_resolved:t('Жалоба удовлетворена'),report_dismissed:t('Жалоба отклонена'),account_blocked:t('Аккаунт заблокирован'),account_unblocked:t('Аккаунт разблокирован')};
 function adminCards(stats){
   const root=$('#adminStats');root.replaceChildren();
+  const m=stats.moderation,queue=$('#adminQueue'),market=$('#adminMarketStats');queue.replaceChildren();market.replaceChildren();
+  for(const [label,n,fn] of [['Жалобы на рассмотрении',m.reports,()=>$('#adminReportsButton').click()],['Открытые обращения',m.support,()=>$('#adminSupportButton').click()],['Запросы тарифа',stats.requests,()=>{$('#adminRequested').checked=true;$('#adminSearchForm').requestSubmit();$('#adminAccounts').scrollIntoView();}]]){const card=button('',fn,'ghost admin-queue-card');card.append(el('small',t(label)),el('strong',String(n)),el('span',t('Открыть')+' ↗'));queue.append(card);}
+  for(const [label,n] of [['Открытые заказы',m.orders.open],['В работе',m.orders.active],['Завершённые',m.orders.completed],['Отменённые',m.orders.cancelled],['Доступные специалисты',m.specialists],['Публичные портфолио',m.portfolios],['Заблокированные аккаунты',m.blocked]]){const card=el('article',undefined,'crm-stat');card.append(el('small',t(label)),el('strong',String(n)));market.append(card);}
   for(const [label,value,detail] of [['Аккаунты',stats.users,'Всего'],['Регистрации',stats.registered30d,'За последние 30 дней'],['Free',stats.free,'Аккаунты'],['Pro',stats.pro,'Активные тарифы'],['Business',stats.business,'Активные тарифы'],['Запросы',stats.requests,'Ожидают рассмотрения'],['Проекты',stats.projects,'Всего'],['Файлы',stats.files,'С версиями'],['Хранилище',formatStorage(stats.storageBytes),'Учтённые файлы и обложки'],['Стоимость подписок',stats.nominalMonthlyRub.toLocaleString(locale)+' ₽','По месячным ценам; не выручка']]){
     const card=el('article',undefined,'crm-stat');card.append(el('small',label),el('strong',String(value)),el('p',detail));root.append(card);
   }
@@ -412,7 +415,7 @@ function adminRenderUsers(data){
   for(const u of data.items){
     const row=el('article',undefined,'admin-user'),who=el('div'),plan=el('div'),actions=el('div',undefined,'actions');
     who.append(el('strong',u.email),el('small',u.registeredAt?'Регистрация: '+new Date(u.registeredAt).toLocaleDateString(locale):'Дата регистрации неизвестна'));
-    if(u.isAdmin)who.append(el('span','Администратор','status'));
+    if(u.name)who.append(el('small',u.name+(u.specialty?' · '+marketLabel(u.specialty):'')));if(u.blocked)who.append(el('span',t('Заблокирован'),'status'));if(u.isAdmin)who.append(el('span','Администратор','status'));
     plan.append(el('strong',u.plan.name),el('small',u.plan.expires?'До '+new Date(u.plan.expires).toLocaleString(locale):'Без срока'),el('small','Проектов: '+u.projects));
     if(u.requestedPlan)plan.append(el('span','Запрос: '+u.requestedPlan,'status'));
     actions.append(button(t('Изменить тариф'),()=>openAdminAction(u,'plan')));
@@ -423,9 +426,27 @@ function adminRenderUsers(data){
 function adminRenderAudit(items){const root=$('#adminAudit');root.replaceChildren();if(!items.length)root.append(el('p','Действий пока нет.'));for(const item of items){const row=el('article',undefined,'activity-item');row.append(el('strong',adminLabels[item.action]||item.action),el('p',item.actor+' → '+item.target),el('p',item.detail),el('small',new Date(Number(item.created)).toLocaleString(locale)));root.append(row);}}
 async function loadAdmin(){
   const seq=++adminSeq;
-  try{const [stats,users,events,promos]=await Promise.all([api('/api/admin/overview'),api('/api/admin/users?q='+encodeURIComponent(adminSearch)+'&page='+adminPage+'&requested='+(adminRequested?'1':'0')),api('/api/admin/audit'),api('/api/admin/promos')]);if(seq!==adminSeq)return;renderPromos(promos);adminCards(stats);adminRenderUsers(users);adminRenderAudit(events);$('#adminError').textContent='';}
+  try{const [stats,users,events,promos]=await Promise.all([api('/api/admin/overview'),api('/api/admin/users?q='+encodeURIComponent(adminSearch)+'&page='+adminPage+'&requested='+(adminRequested?'1':'0')+'&state='+encodeURIComponent($('#adminUserState').value)),api('/api/admin/audit'),api('/api/admin/promos')]);if(seq!==adminSeq)return;renderPromos(promos);adminCards(stats);adminRenderUsers(users);adminRenderAudit(events);$('#adminError').textContent='';loadAdminOrders();}
   catch(e){if(seq!==adminSeq)return;$('#adminError').textContent=e.message;$('#adminUsers').replaceChildren();$('#adminAudit').replaceChildren();$('#adminStats').replaceChildren();$('#adminPromos').replaceChildren();if(e.status===403||e.status===401){adminAllowed=false;$('#adminButton').hidden=true;}}
 }
+
+let adminOrderPage=1,adminOrderSeq=0,adminOrderId=null;
+async function loadAdminOrders(){
+ const seq=++adminOrderSeq,f=$('#adminOrderSearch').elements;
+ try{const data=await api('/api/admin/orders?'+new URLSearchParams({q:f.q.value.trim(),status:f.status.value,page:String(adminOrderPage)}));if(seq!==adminOrderSeq||currentScreen!=='adminPanel')return;
+ const root=$('#adminOrders');root.replaceChildren();$('#adminOrderError').textContent='';$('#adminOrderTotal').textContent=t('Найдено')+': '+data.total;$('#adminOrderPage').textContent=t('Страница')+' '+data.page+' / '+Math.max(1,Math.ceil(data.total/30));$('#adminOrderPrev').disabled=data.page<=1;$('#adminOrderNext').disabled=data.page*30>=data.total;
+ for(const o of data.items){const row=el('article',undefined,'admin-order-row'),info=el('div'),meta=el('div');info.append(el('strong',o.title),el('small',marketLabel(o.specialty)+' · '+marketLabel(o.task)),el('small',o.customer+(o.specialist?' → '+o.specialist:'')));meta.append(el('span',marketLabel(o.status),'status'),el('strong',money(o.budget,o.currency)),el('small',t('Отклики')+': '+o.offers));row.append(info,meta,button(t('Подробнее'),()=>openAdminOrder(o.id)));root.append(row);}
+ if(!data.items.length)root.append(el('p',t('Заказы не найдены.')));
+ }catch(e){if(seq===adminOrderSeq){$('#adminOrderError').textContent=e.message;$('#adminOrders').replaceChildren();}}
+}
+async function openAdminOrder(id){
+ const data=await api('/api/admin/orders/'+id);adminOrderId=id;const root=$('#adminOrderDetail');root.replaceChildren(el('span',marketLabel(data.status),'status'),el('p',data.customer+(data.specialist?' → '+data.specialist:'')),el('strong',money(data.budget,data.currency)),el('p',data.description,'market-description'),el('small',t('Жалобы')+': '+data.reports.length));$('#adminOrderTitle').textContent=data.title;$('#adminWithdrawForm').reset();$('#adminWithdrawForm').hidden=data.status!=='open';$('#adminOrderDetailError').textContent='';if(!$('#adminOrderDialog').open)$('#adminOrderDialog').showModal();
+}
+$('#adminOrderSearch').onsubmit=e=>{e.preventDefault();adminOrderPage=1;loadAdminOrders();};
+$('#adminOrderPrev').onclick=()=>{adminOrderPage=Math.max(1,adminOrderPage-1);loadAdminOrders();};
+$('#adminOrderNext').onclick=()=>{adminOrderPage++;loadAdminOrders();};
+$('#adminOrderDialog').addEventListener('close',()=>{$('#adminWithdrawForm').reset();adminOrderId=null;});
+$('#adminWithdrawForm').onsubmit=async e=>{e.preventDefault();const id=adminOrderId;if(!id)return;const f=e.target.elements,b=e.submitter;b.disabled=true;try{await api('/api/admin/orders/'+id+'/withdraw','POST',{reason:f.reason.value,password:f.password.value});$('#adminOrderDialog').close();await loadAdmin();notice(t('Заказ снят с публикации'));}catch(e){$('#adminOrderDetailError').textContent=e.message;}finally{f.password.value='';b.disabled=false;}};
 $('#adminButton').onclick=async()=>{if(!$('#portfolioEditor').hidden&&portfolioDirty&&!await ask('Открыть администрирование?','Несохранённые изменения портфолио будут потеряны.'))return;show('adminPanel');await loadAdmin();};
 $('#adminBack').onclick=()=>dashboard().catch(e=>notice(e.message));$('#adminRefresh').onclick=loadAdmin;
 $('#adminSearchForm').onsubmit=e=>{e.preventDefault();adminSearch=$('#adminSearch').value.trim();adminRequested=$('#adminRequested').checked;adminPage=1;loadAdmin();};
@@ -503,7 +524,7 @@ $('#recoveryDialog').addEventListener('close',()=>{$('#resetForm').reset();if(re
 let profileLibrary=[],inviteWorker=null;
 const profileLanguageNames={ru:'Русский',en:'English',de:'Deutsch',fr:'Français',es:'Español',it:'Italiano',pt:'Português',zh:'中文',ja:'日本語',ko:'한국어',tr:'Türkçe',ar:'العربية'},availabilityNames={available:t('Принимает заказы'),busy:t('Занят(а)'),offline:t('Не принимает заказы')};
 let marketMeta=null,marketView='all',marketSeq=0,marketPhotoIds=[],marketBusy=false,marketPage=1,chatCurrent=null,chatSeq=0,chatBusy=false,reportTarget=null,adminReportId=null;
-const marketNames={design:t('Дизайн'),development:t('Разработка'),photo:t('Фото'),video:t('Видео'),writing:t('Тексты'),other:t('Другое'),logo:t('Логотип'),branding:t('Брендинг'),illustration:t('Иллюстрация'),presentation:t('Презентация'),uiux:'UI/UX',website:t('Сайт'),webapp:t('Веб-приложение'),automation:t('Автоматизация'),fix:t('Доработка'),shoot:t('Фотосъёмка'),retouch:t('Ретушь'),editing:t('Монтаж'),motion:t('Моушн-дизайн'),copy:t('Копирайтинг'),translation:t('Перевод'),open:t('Открыт'),active:t('В работе'),completed:t('Завершён'),cancelled:t('Отменён'),offer:t('Новый отклик'),assigned:t('Вы выбраны исполнителем'),complete:t('Заказ завершён'),review:t('Новый отзыв'),message:t('Новое сообщение'),invited:t('Приглашение в заказ'),workspace_review:t('Работы доступны для согласования')};
+const marketNames={design:t('Дизайн'),development:t('Разработка'),photo:t('Фото'),video:t('Видео'),writing:t('Тексты'),other:t('Другое'),logo:t('Логотип'),branding:t('Брендинг'),illustration:t('Иллюстрация'),presentation:t('Презентация'),uiux:'UI/UX',website:t('Сайт'),webapp:t('Веб-приложение'),automation:t('Автоматизация'),fix:t('Доработка'),shoot:t('Фотосъёмка'),retouch:t('Ретушь'),editing:t('Монтаж'),motion:t('Моушн-дизайн'),copy:t('Копирайтинг'),translation:t('Перевод'),open:t('Открыт'),active:t('В работе'),completed:t('Завершён'),cancelled:t('Отменён'),offer:t('Новый отклик'),assigned:t('Вы выбраны исполнителем'),complete:t('Заказ завершён'),review:t('Новый отзыв'),message:t('Новое сообщение'),invited:t('Приглашение в заказ'),workspace_review:t('Работы доступны для согласования'),moderation_withdrawn:t('Заказ снят с публикации модератором')};
 const marketLabel=k=>Object.hasOwn(serviceLabels,k)?t(serviceLabels[k]):marketNames[k]||k;
 function marketSelect(s,keys,blank=false){s.replaceChildren();if(blank){const o=el('option',t('Все специализации'));o.value='';s.append(o);}for(const k of keys){const o=el('option',marketLabel(k));o.value=k;s.append(o);}}
 async function marketInit(){if(!marketMeta)marketMeta=await api('/api/market/rules');const keys=Object.keys(marketMeta.categories);marketSelect($('#marketSearch').elements.specialty,keys,true);marketSelect($('#marketProfileForm').elements.specialty,keys);marketSelect($('#marketOrderForm').elements.specialty,keys,true);$('#marketOrderForm').elements.specialty.options[0].textContent=t('Выберите вариант');marketTasks();marketFilterTasks();}

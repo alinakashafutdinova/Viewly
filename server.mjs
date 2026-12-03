@@ -129,17 +129,30 @@ async function adminOverview(){
   const subscriptions=await all("SELECT plan,COUNT(*) n FROM subscriptions WHERE expires>? AND plan IN ('pro','business') GROUP BY plan",now());
   const paid=Object.fromEntries(subscriptions.map(x=>[x.plan,Number(x.n)]));
   const n=Number(counts.n),pro=paid.pro||0,business=paid.business||0;
-  return {users:n,registered30d:Number(counts.recent),legacyRegistrations:Number(counts.legacy),free:n-pro-business,pro,business,requests:Number((await query('SELECT COUNT(*) n FROM plan_requests')).n),projects:Number((await query('SELECT COUNT(*) n FROM projects')).n),files:Number((await query('SELECT COUNT(*) n FROM files')).n),storageBytes:Number((await query('SELECT COALESCE(SUM(stored_bytes),0) n FROM files')).n)+Number((await query('SELECT COALESCE(SUM(bytes),0) n FROM portfolio_images')).n)+Number((await query('SELECT COALESCE(SUM(bytes),0) n FROM market_chat_images')).n),nominalMonthlyRub:pro*plans.pro.priceRub+business*plans.business.priceRub};
+  const marketCounts=await all('SELECT status,COUNT(*) n FROM market_orders GROUP BY status'),orders={open:0,active:0,completed:0,cancelled:0};for(const row of marketCounts)if(Object.hasOwn(orders,row.status))orders[row.status]=Number(row.n);
+  const moderation={orders,blocked:Number((await query('SELECT COUNT(*) n FROM account_blocks')).n),reports:Number((await query("SELECT COUNT(*) n FROM market_reports WHERE status='open'")).n),support:Number((await query("SELECT COUNT(*) n FROM support_tickets WHERE status='open'")).n),specialists:Number((await query('SELECT COUNT(*) n FROM market_profiles p WHERE p.available=1 AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=p.owner)')).n),portfolios:Number((await query('SELECT COUNT(*) n FROM portfolios p WHERE p.published IS NOT NULL AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=p.owner)')).n)};
+  return {moderation,users:n,registered30d:Number(counts.recent),legacyRegistrations:Number(counts.legacy),free:n-pro-business,pro,business,requests:Number((await query('SELECT COUNT(*) n FROM plan_requests')).n),projects:Number((await query('SELECT COUNT(*) n FROM projects')).n),files:Number((await query('SELECT COUNT(*) n FROM files')).n),storageBytes:Number((await query('SELECT COALESCE(SUM(stored_bytes),0) n FROM files')).n)+Number((await query('SELECT COALESCE(SUM(bytes),0) n FROM portfolio_images')).n)+Number((await query('SELECT COALESCE(SUM(bytes),0) n FROM market_chat_images')).n),nominalMonthlyRub:pro*plans.pro.priceRub+business*plans.business.priceRub};
 }
 async function adminUsers(url){
   const search=(url.searchParams.get('q')||'').trim().toLowerCase(),page=Number(url.searchParams.get('page')||1),requested=url.searchParams.get('requested')==='1';
   if(search.length>254||!Number.isInteger(page)||page<1||page>10000)fail(400,'Некорректный фильтр');
-  const where=" WHERE u.email LIKE ?"+(requested?' AND r.owner IS NOT NULL':'');
-  const from=' FROM users u LEFT JOIN subscriptions s ON s.owner=u.id LEFT JOIN plan_requests r ON r.owner=u.id LEFT JOIN admins a ON a.owner=u.id'+where;
-  const args=['%'+search+'%'];
+  const state=url.searchParams.get('state')||'';if(!['','blocked','active','admin'].includes(state))fail(400,'Некорректный фильтр');
+  const where=" WHERE (u.email LIKE ? OR mp.name LIKE ?)"+(requested?' AND r.owner IS NOT NULL':'')+(state==='blocked'?' AND ab.owner IS NOT NULL':state==='active'?' AND ab.owner IS NULL':state==='admin'?' AND a.owner IS NOT NULL':'');
+  const from=' FROM users u LEFT JOIN subscriptions s ON s.owner=u.id LEFT JOIN plan_requests r ON r.owner=u.id LEFT JOIN admins a ON a.owner=u.id LEFT JOIN market_profiles mp ON mp.owner=u.id LEFT JOIN account_blocks ab ON ab.owner=u.id'+where;
+  const args=['%'+search+'%','%'+search+'%'];
   const total=Number((await query('SELECT COUNT(*) n'+from,...args)).n);
-  const rows=await all('SELECT u.id,u.email,u.registered_at,s.plan,s.expires,r.plan AS requested_plan,a.owner AS admin_id,(SELECT COUNT(*) FROM account_blocks b WHERE b.owner=u.id) AS blocked,(SELECT COUNT(*) FROM projects p WHERE p.owner=u.id) AS projects'+from+' ORDER BY u.email,u.id LIMIT 30 OFFSET '+((page-1)*30),...args);
-  return {total,page,items:rows.map(r=>({id:r.id,email:r.email,registeredAt:r.registered_at===null?null:Number(r.registered_at),plan:effectivePlan(r,now(),QUOTA),requestedPlan:r.requested_plan||null,isAdmin:!!r.admin_id,blocked:!!Number(r.blocked),projects:Number(r.projects)}))};
+  const rows=await all('SELECT u.id,u.email,mp.name AS profile_name,mp.specialty,u.registered_at,s.plan,s.expires,r.plan AS requested_plan,a.owner AS admin_id,(SELECT COUNT(*) FROM account_blocks b WHERE b.owner=u.id) AS blocked,(SELECT COUNT(*) FROM projects p WHERE p.owner=u.id) AS projects'+from+' ORDER BY u.email,u.id LIMIT 30 OFFSET '+((page-1)*30),...args);
+  return {total,page,items:rows.map(r=>({id:r.id,email:r.email,name:r.profile_name||'',specialty:r.specialty||'',registeredAt:r.registered_at===null?null:Number(r.registered_at),plan:effectivePlan(r,now(),QUOTA),requestedPlan:r.requested_plan||null,isAdmin:!!r.admin_id,blocked:!!Number(r.blocked),projects:Number(r.projects)}))};
+}
+
+async function adminOrders(url){
+ const q=(url.searchParams.get('q')||'').trim(),state=url.searchParams.get('status')||'',page=Number(url.searchParams.get('page')||1);
+ if(q.length>160||!['','open','active','completed','cancelled'].includes(state)||!Number.isInteger(page)||page<1||page>10000)fail(400,'Некорректный фильтр');
+ const from=' FROM market_orders o JOIN market_profiles p ON p.owner=o.owner LEFT JOIN market_profiles w ON w.owner=o.worker WHERE (o.title LIKE ? OR p.name LIKE ? OR w.name LIKE ? OR o.id=?)'+(state?' AND o.status=?':'');
+ const args=['%'+q+'%','%'+q+'%','%'+q+'%',q,...(state?[state]:[])];
+ const total=Number((await query('SELECT COUNT(*) n'+from,...args)).n);
+ const items=await all('SELECT o.id,o.title,o.specialty,o.task,o.status,o.budget,o.currency,o.deadline,o.created,p.name AS customer,w.name AS specialist,(SELECT COUNT(*) FROM market_offers f WHERE f.order_id=o.id) AS offers'+from+' ORDER BY o.created DESC,o.id LIMIT 30 OFFSET '+((page-1)*30),...args);
+ return {total,page,items:items.map(x=>({...x,budget:Number(x.budget),created:Number(x.created),offers:Number(x.offers)}))};
 }
 function grantStatements(owner,plan,expires){return [['DELETE FROM subscriptions WHERE owner=?',owner],['INSERT INTO subscriptions(owner,plan,expires) VALUES(?,?,?)',owner,plan,expires],['DELETE FROM plan_requests WHERE owner=?',owner],['INSERT INTO subscription_events(id,owner,plan,expires,created) VALUES(?,?,?,?,?)',randomUUID(),owner,plan,expires,now()]];}
 async function promoList(){return all('SELECT p.id,p.label,p.plan,p.days,p.max_uses,p.expires,p.disabled,(SELECT COUNT(*) FROM promo_uses WHERE code_id=p.id) AS used FROM promo_codes p ORDER BY p.expires DESC,p.id LIMIT 200');}
@@ -594,6 +607,27 @@ const app=http.createServer(async(req,res)=>{
       const u=await admin(req);
       if(m==='GET'&&p==='/api/admin/overview')return json(res,await adminOverview());
       if(m==='GET'&&p==='/api/admin/users')return json(res,await adminUsers(url));
+      if(m==='GET'&&p==='/api/admin/orders')return json(res,await adminOrders(url));
+      const adminOrder=/^\/api\/admin\/orders\/([a-f0-9-]{36})(?:\/(withdraw))?$/.exec(p);
+      if(adminOrder){
+        const [,id,action]=adminOrder;
+        if(m==='GET'&&!action){
+          const order=await query('SELECT o.id,o.title,o.description,o.status,o.specialty,o.task,o.budget,o.currency,o.deadline,p.name AS customer,w.name AS specialist FROM market_orders o JOIN market_profiles p ON p.owner=o.owner LEFT JOIN market_profiles w ON w.owner=o.worker WHERE o.id=?',id);
+          if(!order)fail(404,'Заказ не найден');
+          const reports=await all("SELECT id,reason,status,created FROM market_reports WHERE kind='order' AND target=? ORDER BY created DESC LIMIT 20",id);
+          return json(res,{...order,budget:Number(order.budget),reports});
+        }
+        if(m==='POST'&&action==='withdraw'){
+          const b=await input(req);await reauthAdmin(u,b.password);unlock=lock('market:'+id);
+          const order=await query('SELECT id,owner,status,title FROM market_orders WHERE id=?',id);
+          if(!order)fail(404,'Заказ не найден');if(order.status!=='open')fail(409,'Можно снять только открытый заказ');
+          const reason=text(b.reason,400);
+          await transaction([["UPDATE market_orders SET status='cancelled' WHERE id=? AND status='open'",id],['INSERT INTO market_notices(id,owner,order_id,kind,created,seen) VALUES(?,?,?,?,?,0)',randomUUID(),order.owner,id,'moderation_withdrawn',now()],audit(u.email,id,'order_withdrawn',reason)]);
+          return json(res,{ok:true});
+        }
+        fail(405,'Метод не поддерживается');
+      }
+
       if(m==='GET'&&p==='/api/admin/reports'){
         const state=url.searchParams.get('status')||'open';if(!['open','resolved','dismissed'].includes(state))fail(400,'Некорректный статус');
         return json(res,await all('SELECT r.*,u.email AS reporter_email FROM market_reports r JOIN users u ON u.id=r.reporter WHERE r.status=? ORDER BY r.created DESC,r.id LIMIT 100',state));

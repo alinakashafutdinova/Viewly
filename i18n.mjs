@@ -1272,6 +1272,39 @@ Object.assign(messages,{
   "Сначала создайте рабочий проект": "Create a workspace first"
 });
 Object.assign(messages,{'Работы доступны для согласования':'Work ready for review'});
+Object.assign(messages,{
+  "Пользователи, заказы, модерация и ресурсы площадки.": "Users, orders, moderation and platform resources.",
+  "Показатели площадки": "Marketplace metrics",
+  "Тарифы и ресурсы": "Plans and resources",
+  "Имя или email": "Name or email",
+  "Статус аккаунта": "Account status",
+  "Все аккаунты": "All accounts",
+  "Без блокировки": "Not blocked",
+  "Заблокированные": "Blocked",
+  "Администраторы": "Administrators",
+  "Заказы площадки": "Marketplace orders",
+  "Название, имя или ID": "Title, name or ID",
+  "Статус заказа": "Order status",
+  "Снять объявление с публикации": "Withdraw listing",
+  "Заказ будет отменён, отклики и история сохранятся. Вернуть его в открытые этим действием нельзя.": "The order will be cancelled; offers and history are retained. This action cannot reopen it.",
+  "Причина": "Reason",
+  "Пароль администратора": "Administrator password",
+  "Снять с публикации": "Withdraw listing",
+  "Жалобы на рассмотрении": "Pending reports",
+  "Открытые обращения": "Open support tickets",
+  "Запросы тарифа": "Plan requests",
+  "Доступные специалисты": "Available specialists",
+  "Публичные портфолио": "Public portfolios",
+  "Заблокированные аккаунты": "Blocked accounts",
+  "Отменённые": "Cancelled",
+  "Заблокирован": "Blocked",
+  "Заказ снят с публикации": "Order withdrawn",
+  "Заказ снят с публикации модератором": "Order withdrawn by moderation",
+  "Можно снять только открытый заказ": "Only open orders can be withdrawn",
+  "Жалоба удовлетворена": "Report upheld",
+  "Жалоба отклонена": "Report dismissed",
+  "Аккаунт разблокирован": "Account unblocked"
+});
 export const translate=(value,lang='ru')=>{
   if(lang==='ru'||typeof value!=='string')return value;
   const dict=Object.hasOwn(dictionaries,lang)?dictionaries[lang]:null;return dict&&Object.hasOwn(dict,value)?dict[value]:Object.hasOwn(messages,value)?messages[value]:value;
