@@ -70,7 +70,8 @@ CREATE TABLE IF NOT EXISTS notification_events(id CHAR(36) PRIMARY KEY,owner CHA
         ['portfolio_leads','notes','TEXT NULL'],
         ['portfolio_leads','project_id','CHAR(36) NULL'],
         ['portfolio_leads','source',"VARCHAR(12) NOT NULL DEFAULT 'portfolio'"],
-        ['market_offers','price','BIGINT NULL'],['market_offers','deadline','CHAR(10) NULL']
+        ['market_offers','price','BIGINT NULL'],['market_offers','deadline','CHAR(10) NULL'],
+        ['users','preferred_role','VARCHAR(16) NULL'],['users','offer_templates','TEXT NULL']
       ]){
         const [cols]=await pool.query('SHOW COLUMNS FROM '+table+' LIKE ?',[column]);
         if(!cols.length)await pool.query('ALTER TABLE '+table+' ADD COLUMN '+column+' '+definition);
@@ -166,7 +167,8 @@ CREATE INDEX IF NOT EXISTS notification_delivery ON notification_events(telegram
     ['portfolio_leads','notes','TEXT'],
     ['portfolio_leads','project_id','TEXT'],
     ['portfolio_leads','source',"TEXT NOT NULL DEFAULT 'portfolio'"],
-    ['market_offers','price','INTEGER'],['market_offers','deadline','TEXT']
+    ['market_offers','price','INTEGER'],['market_offers','deadline','TEXT'],
+    ['users','preferred_role','TEXT'],['users','offer_templates','TEXT']
   ]){
     if(!db.prepare('PRAGMA table_info('+table+')').all().some(c=>c.name===column))db.exec('ALTER TABLE '+table+' ADD COLUMN '+column+' '+definition);
   }
