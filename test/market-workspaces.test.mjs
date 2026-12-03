@@ -11,7 +11,7 @@ import os from 'node:os';
 test('workspace preferences, search, published order and structured offers',async()=>{
  const data=await mkdtemp(path.join(os.tmpdir(),'talown-market-'));
  const sock=net.createServer();sock.listen(0,'127.0.0.1');await once(sock,'listening');const port=sock.address().port;await new Promise(r=>sock.close(r));
- const origin='http://127.0.0.1:'+port,child=spawn(process.execPath,['server.mjs'],{env:{...process.env,DATABASE_URL:'',VIEWLY_DATA:data,NODE_ENV:'test',HOST:'127.0.0.1',PORT:String(port),VIEWLY_ORIGIN:origin},stdio:'inherit'});
+ const origin='http://127.0.0.1:'+port,child=spawn(process.execPath,['server.mjs'],{env:{...process.env,DATABASE_URL:'',PUSHER_APP_ID:'',PUSHER_KEY:'',PUSHER_SECRET:'',PUSHER_CLUSTER:'',VIEWLY_DATA:data,NODE_ENV:'test',HOST:'127.0.0.1',PORT:String(port),VIEWLY_ORIGIN:origin},stdio:'inherit'});
  try{
   let ready=false;for(let i=0;i<100;i++){try{ready=(await fetch(origin+'/api/health')).ok;if(ready)break;}catch{}await new Promise(r=>setTimeout(r,100));}assert.ok(ready);
   async function create(role){
@@ -65,7 +65,10 @@ test('workspace preferences, search, published order and structured offers',asyn
   assert.ok(reply);await customer(chat+'/messages/'+reply.id,'PUT',{message:'Чужое сообщение'},403);
   await worker(chat+'/messages/'+reply.id,'PUT',{message:'Уточнённый ответ'});
   messages=(await customer(chat)).messages;assert.equal(messages.find(x=>x.id===reply.id).message,'Уточнённый ответ');assert.ok(messages.find(x=>x.id===reply.id).edited_at);
-  await worker(chat+'/messages/'+reply.id,'DELETE');assert.equal((await customer(chat)).messages.find(x=>x.id===reply.id).deleted,true);
+  await customer(chat+'/pin','POST',{message_id:first.id});assert.equal((await worker(chat)).messages.find(x=>x.id===first.id).pinned,true);
+  await worker(chat+'/pin','POST',{message_id:reply.id});assert.equal((await customer(chat)).messages.filter(x=>x.pinned).length,1);
+  await outsider(chat+'/pin','POST',{message_id:reply.id},404);
+  await worker(chat+'/messages/'+reply.id,'DELETE');const deleted=(await customer(chat)).messages.find(x=>x.id===reply.id);assert.equal(deleted.deleted,true);assert.equal(deleted.pinned,false);
   await customer(chat,'POST',{message:'Ответ на удалённое',reply_to:reply.id},400);
   await outsider(chat,'GET',undefined,404);
   assert.deepEqual(await customer(planUrl),{revision:0,stages:[],history:[]});
