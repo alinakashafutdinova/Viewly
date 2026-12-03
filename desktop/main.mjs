@@ -31,11 +31,11 @@ function secureContents(contents){
 }
 app.on('web-contents-created',(_e,c)=>secureContents(c));
 function createWindow(){
- const w=new BrowserWindow({width:1360,height:880,minWidth:380,minHeight:540,backgroundColor:'#F6F5F8',title:'Viewly',show:false,webPreferences:prefs,icon:app.isPackaged?path.join(process.resourcesPath,'icon.png'):path.join(dir,'build','icon.png')});
+ const w=new BrowserWindow({width:1360,height:880,minWidth:380,minHeight:540,backgroundColor:'#F6F5F8',title:'Talown',show:false,webPreferences:prefs,icon:app.isPackaged?path.join(process.resourcesPath,'icon.png'):path.join(dir,'build','icon.png')});
  windows.add(w);w.on('closed',()=>{windows.delete(w);if(mainWindow===w)mainWindow=null;});
  w.once('ready-to-show',()=>w.show());w.webContents.on('did-fail-load',(_e,code,_description,_url,isMainFrame)=>{
    if(!isMainFrame||code===-3||w.isDestroyed())return;w.show();
-   void dialog.showMessageBox(w,{type:'warning',message:tr('Не удалось подключиться к Viewly','Could not connect to Viewly'),detail:origin,buttons:[tr('Повторить','Retry'),tr('Закрыть','Close')],defaultId:0,cancelId:1}).then(r=>{if(w.isDestroyed())return;if(r.response===0)void w.loadURL(origin).catch(()=>{});else w.close();}).catch(()=>{});
+   void dialog.showMessageBox(w,{type:'warning',message:tr('Не удалось подключиться к Talown','Could not connect to Talown'),detail:origin,buttons:[tr('Повторить','Retry'),tr('Закрыть','Close')],defaultId:0,cancelId:1}).then(r=>{if(w.isDestroyed())return;if(r.response===0)void w.loadURL(origin).catch(()=>{});else w.close();}).catch(()=>{});
  });
  void w.loadURL(origin).catch(()=>{});return w;
 }
@@ -51,14 +51,14 @@ async function checkNotifications(){
   const ids=new Set([...smart.items.filter(x=>!x.seen),...market.filter(x=>!Number(x.seen))].map(x=>String(x.id)));
   const fresh=baseline&&[...ids].some(id=>!baseline.has(id));baseline=ids;
   if(fresh&&notifications&&!BrowserWindow.getFocusedWindow()&&Notification.isSupported()){
-   const n=new Notification({title:'Viewly',body:tr('У вас новые события. Откройте Viewly, чтобы посмотреть.','You have new activity. Open Viewly to see details.')});
+   const n=new Notification({title:'Talown',body:tr('У вас новые события. Откройте Talown, чтобы посмотреть.','You have new activity. Open Talown to see details.')});
    n.on('click',()=>{if(mainWindow&&!mainWindow.isDestroyed()){if(mainWindow.isMinimized())mainWindow.restore();mainWindow.show();mainWindow.focus();}});n.show();
   }
  }catch{baseline=null;}finally{checking=false;}
 }
 function setupMenu(){
  const template=[
- {label:'Viewly',submenu:[{label:tr('О сервисе','About'),click:()=>dialog.showMessageBox({message:'Viewly '+app.getVersion(),detail:origin})},{label:tr('Проверить сборки','Check builds'),click:()=>safeBrowser(updatePage)},{type:'separator'},{role:'quit'}]},
+ {label:'Talown',submenu:[{label:tr('О сервисе','About'),click:()=>dialog.showMessageBox({message:'Talown '+app.getVersion(),detail:origin})},{label:tr('Проверить сборки','Check builds'),click:()=>safeBrowser(updatePage)},{type:'separator'},{role:'quit'}]},
  {label:tr('Правка','Edit'),submenu:[{role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]},
  {label:tr('Вид','View'),submenu:[{label:tr('Главная','Home'),click:()=>{const w=BrowserWindow.getFocusedWindow()||mainWindow;if(w)void w.loadURL(origin).catch(()=>{});}},{role:'reload'},{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'},{role:'togglefullscreen'}]},
  {label:tr('Уведомления','Notifications'),submenu:[{label:tr('Уведомления в фоне (до выхода)','Background notifications (until quit)'),type:'checkbox',checked:false,click:item=>{notifications=item.checked;baseline=null;if(notifications)void checkNotifications();}}]},

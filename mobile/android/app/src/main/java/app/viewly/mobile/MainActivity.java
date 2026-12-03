@@ -35,7 +35,7 @@ public class MainActivity extends ComponentActivity {
   web.setWebViewClient(new WebViewClient(){
    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(trusted(r.getUrl()))return false;if(r.isForMainFrame()&&r.hasGesture())external(r.getUrl());return true;}
    @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){Uri u=r.getUrl();if(("http".equals(u.getScheme())||"https".equals(u.getScheme()))&&!trusted(u))return new WebResourceResponse("text/plain","utf-8",new java.io.ByteArrayInputStream(new byte[0]));return null;}
-   @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame()&&!isFinishing())new AlertDialog.Builder(MainActivity.this).setTitle(tr("Нет подключения","Unable to connect")).setMessage(tr("Проверьте, запущен ли сервер Viewly.","Check that the Viewly server is running.")).setPositiveButton(tr("Повторить","Retry"),(d,w)->web.loadUrl(BuildConfig.SERVER_ORIGIN)).setNegativeButton(tr("Закрыть","Close"),(d,w)->finish()).show();}
+   @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame()&&!isFinishing())new AlertDialog.Builder(MainActivity.this).setTitle(tr("Нет подключения","Unable to connect")).setMessage(tr("Проверьте, запущен ли сервер Viewly.","Check that the Talown server is running.")).setPositiveButton(tr("Повторить","Retry"),(d,w)->web.loadUrl(BuildConfig.SERVER_ORIGIN)).setNegativeButton(tr("Закрыть","Close"),(d,w)->finish()).show();}
   });
   web.setWebChromeClient(new WebChromeClient(){
    @Override public void onPermissionRequest(PermissionRequest r){r.deny();}

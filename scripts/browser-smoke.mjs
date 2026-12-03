@@ -40,7 +40,7 @@ try{
   await page.locator('[data-discover-jump=orders]').click();assert.equal(await page.locator('[data-discover=orders]').getAttribute('aria-pressed'),'true');
   await page.locator('#landingNav a[href="#pricing"]').click();await page.locator('#pricing').waitFor();
   await page.locator('#faq details').first().locator('summary').click();assert.ok(await page.locator('#faq details').first().evaluate(e=>e.open));
-  await page.screenshot({path:'test-artifacts/landing-desktop.png',fullPage:true,animations:'disabled'});
+  await page.locator('.brand-origin').waitFor();assert.match(await page.locator('.brand').innerText(),/talown/i);await page.screenshot({path:'test-artifacts/landing-desktop.png',fullPage:true,animations:'disabled'});
   const mobileLanding=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const mobilePage=await mobileLanding.newPage();await mobilePage.goto(origin);await mobilePage.locator('#landingPlans .landing-price').nth(2).waitFor();
   assert.ok(await mobilePage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'mobile landing overflows');

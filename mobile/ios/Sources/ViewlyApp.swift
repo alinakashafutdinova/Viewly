@@ -10,7 +10,7 @@ struct ViewlyScreen: View {
         if let url = URL(string: endpoint), url.scheme == "https", url.host != nil, url.user == nil, url.password == nil {
             ViewlyWeb(origin: url)
         } else {
-            Text("Invalid Viewly server address")
+            Text("Invalid Talown server address")
         }
     }
 }
@@ -60,7 +60,7 @@ struct ViewlyWeb: UIViewRepresentable {
         func showRetry(_ web: WKWebView, _ error: Error) {
             if (error as NSError).code == NSURLErrorCancelled { return }
             guard let vc = web.window?.rootViewController, vc.presentedViewController == nil else { return }
-            let alert = UIAlertController(title: "Unable to connect", message: "Check the Viewly server address and network connection.", preferredStyle: .alert)
+            let alert = UIAlertController(title: "Unable to connect", message: "Check the Talown server address and network connection.", preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "Retry", style: .default) { _ in web.load(URLRequest(url: self.origin)) })
             alert.addAction(UIAlertAction(title: "Close", style: .cancel))
             vc.present(alert, animated: true)
