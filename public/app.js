@@ -1,3 +1,4 @@
+import {installDatePickers} from '/date-picker.js';
 import {translate,languages,normalizeLanguage} from '/i18n.mjs';
 import {serviceLabels,briefQuestions} from '/service-catalog.mjs';
 const language=normalizeLanguage(document.documentElement.lang),locale=languages[language].locale;
@@ -879,4 +880,5 @@ for(const b of $$('[data-work-mode]'))b.onclick=async()=>{
 };
 for(const b of $$('[data-market-shortcut]'))b.onclick=()=>marketSetView(b.dataset.marketShortcut);
 
+installDatePickers(locale,t);
 startApp();
