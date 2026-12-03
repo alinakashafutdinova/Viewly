@@ -46,6 +46,8 @@ test('workspace preferences, search, published order and structured offers',asyn
   const workerId=(await worker('/api/me')).id;
   const publicPack=(await customer('/api/market/profiles/'+workerId)).packages;
   assert.equal(publicPack.length,1);assert.equal(publicPack[0].id,pack.id);
+  const profile=await customer('/api/market/profiles/'+workerId);assert.equal(profile.completedCount,0);assert.equal(profile.workerReviewCount,0);assert.equal(profile.customerReviewCount,0);
+  const catalog=await customer('/api/market/profiles?q='+encodeURIComponent('АННА'));assert.equal(catalog[0].packageCount,1);assert.equal(catalog[0].completedCount,0);
   const url='/api/market/orders/'+order.id;
   await worker(url+'/offer','POST',{message:'Предложение',price:1200000,deadline:'2099-11-25',package_id:randomUUID()},400);
   await worker(url+'/offer','POST',{message:'Предложение',price:1200000,deadline:'2099-11-25',package_id:pack.id});
@@ -55,5 +57,8 @@ test('workspace preferences, search, published order and structured offers',asyn
   assert.equal((await customer(url)).offers[0].package.title,pack.title);
   await customer(url+'/assign','POST',{worker:detail.offers[0].worker});
   const assigned=await customer(url);assert.equal(assigned.budget,1200000);assert.equal(assigned.deadline,'2099-11-25');assert.equal(assigned.offers[0].package.title,pack.title);
+  await customer(url+'/complete','POST',{});await customer(url+'/review','POST',{rating:5,message:'Отличная работа'});await worker(url+'/review','POST',{rating:4,message:'Хорошее сотрудничество'});
+  const reviewed=await customer('/api/market/profiles/'+workerId);assert.equal(reviewed.completedCount,1);assert.equal(reviewed.workerReviewCount,1);assert.equal(reviewed.workerRating,5);assert.equal(reviewed.customerReviewCount,0);
+  const customerId=(await customer('/api/me')).id;const customerProfile=await worker('/api/market/profiles/'+customerId);assert.equal(customerProfile.customerRating,4);assert.equal(customerProfile.workerReviewCount,0);
  }finally{if(child.exitCode===null&&child.signalCode===null){const exited=once(child,'exit');child.kill();await exited;}await rm(data,{recursive:true,force:true});}
 });
