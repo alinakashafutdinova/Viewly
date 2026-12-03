@@ -570,7 +570,8 @@ const app=http.createServer(async(req,res)=>{
       const existing=await query('SELECT * FROM market_workspaces WHERE order_id=?',id);
       if(b.action==='review'){
         if(!existing?.project_id||typeof b.enabled!=='boolean')fail(400,'Сначала создайте рабочий проект');
-        await transaction([['UPDATE market_workspaces SET review_enabled=? WHERE order_id=?',Number(b.enabled),id],...(!b.enabled?[['UPDATE projects SET released=0 WHERE id=?',existing.project_id]]:[])]);
+        if(!!Number(existing.review_enabled)===b.enabled)return json(res,{ok:true});
+        await transaction([['UPDATE market_workspaces SET review_enabled=? WHERE order_id=?',Number(b.enabled),id],['UPDATE projects SET released=0 WHERE id=?',existing.project_id],...(b.enabled?[['INSERT INTO market_notices(id,owner,order_id,kind,created,seen) VALUES(?,?,?,?,?,0)',randomUUID(),o.owner,id,'workspace_review',now()]]:[])]);
         return json(res,{ok:true});
       }
       if(b.action!=='create')fail(400,'Некорректное действие');

@@ -1271,6 +1271,7 @@ Object.assign(messages,{
   "Заказ Viewly": "Viewly order",
   "Сначала создайте рабочий проект": "Create a workspace first"
 });
+Object.assign(messages,{'Работы доступны для согласования':'Work ready for review'});
 export const translate=(value,lang='ru')=>{
   if(lang==='ru'||typeof value!=='string')return value;
   const dict=Object.hasOwn(dictionaries,lang)?dictionaries[lang]:null;return dict&&Object.hasOwn(dict,value)?dict[value]:Object.hasOwn(messages,value)?messages[value]:value;

@@ -109,6 +109,11 @@ try{
   await page.locator('#marketReportForm textarea').fill('Browser moderation test');await page.locator('#marketReportForm button[type=submit]').click();await page.locator('#marketReportDialog').waitFor({state:'hidden'});
   assert.equal(await page.locator('#chatInline').isVisible(),true);
   await page.locator('#marketMore summary').click();await page.locator('[data-market-view=reports]').click();await page.locator('#marketReports').getByText('На рассмотрении',{exact:true}).waitFor();
+  const orderApi=origin+'/api/market/orders/'+browserOrder.id;
+  assert.equal((await page.request.post(orderApi+'/assign',{data:{worker:chatWorker.id}})).status(),200);
+  assert.equal((await chatContext.request.post(orderApi+'/workspace',{data:{action:'create'}})).status(),201);
+  assert.equal((await chatContext.request.post(orderApi+'/workspace',{data:{action:'review',enabled:true}})).status(),200);
+  await page.locator('[data-market-view=mine]').click();await page.locator('#marketOrders').getByText('Browser test order',{exact:true}).waitFor();await page.locator('#marketOrders .market-card').filter({hasText:'Browser test order'}).getByRole('button',{name:'Посмотреть заказ'}).click();await page.getByRole('button',{name:'Перейти к согласованию',exact:true}).click();await page.locator('#review').waitFor();await page.locator('#reviewTitle').filter({hasText:'Browser test order'}).waitFor();await page.locator('#orderReviewBack').click();await page.locator('#marketDetailDialog').waitFor();await page.locator('#marketDetailDialog [data-close=marketDetailDialog]').click();
   await chatContext.close();
   await page.locator('#workspaceHome').click();
   await page.locator('#projectOnboarding').waitFor();
