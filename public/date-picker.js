@@ -25,7 +25,7 @@ export function installDatePickers(locale,t){
  prev.onclick=()=>shift(-1);next.onclick=()=>shift(1);month.onchange=()=>{if(!/^\d{4}-\d{2}$/.test(month.value)||month.value<month.min||month.value>month.max)return;view=parse(month.value+'-01');render();};
  today.onclick=()=>choose(ymd(new Date()));clear.onclick=()=>choose('');dialog.addEventListener('close',()=>{if(trigger?.isConnected)trigger.focus();target=trigger=null;});
  function enhance(input){
-  if(input.dataset.talCalendar||input.disabled||!input.closest('#marketSearch,#marketOrderForm,.offer-composer'))return;
+  if(input.dataset.talCalendar||input.disabled||!input.closest('#marketSearch,#marketOrderForm,.offer-composer,.tal-plan-editor'))return;
   input.dataset.talCalendar='true';const b=make('button',t('Календарь'),'ghost tal-calendar-open');b.type='button';b.setAttribute('aria-haspopup','dialog');b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(dialog.open)return;target=input;trigger=b;let base=input.value||ymd(new Date());if(input.min&&base<input.min)base=input.min;if(input.max&&base>input.max)base=input.max;view=parse(base);render();dialog.showModal();});const label=input.closest('label');if(label){const wrap=make('div',undefined,'tal-date-field');label.before(wrap);wrap.append(label,b);}else input.after(b);
  }
  function scan(){document.querySelectorAll('input[type=date]').forEach(enhance);}
