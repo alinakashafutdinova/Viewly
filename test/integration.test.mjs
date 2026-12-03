@@ -209,7 +209,7 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     assert.ok(page.includes('<title>Creative portfolio</title>'));assert.ok(page.includes('data-font="serif"'));assert.ok(page.indexOf('id="reviews"')<page.indexOf('id="work"'));
     const caseHtml=await(await status(pub+'/case/branding',200)).text();assert.ok(caseHtml.includes('<title>Branding case</title>'));assert.ok(caseHtml.includes('Case description'));assert.ok(caseHtml.includes('/image/'+img));
     await status(pub+'/case/missing',404);
-    await status('/api/portfolio',400,'PUT',{...content,sections:['work','work','reviews','contact']},owner);
+    for(const theme of ['minimal','contrast','atelier']){await status('/api/portfolio',200,'PUT',{...content,theme},owner);const draft=await(await status('/api/portfolio/preview',200,'GET',undefined,owner)).text();assert.ok(draft.includes('data-theme="'+theme+'"'));}await status('/api/portfolio',400,'PUT',{...content,sections:['work','work','reviews','contact']},owner);
     await status('/api/portfolio',400,'PUT',{...content,cases:[...content.cases,...content.cases]},owner);
     await status(pub+'/image/'+img,200);
     await status(pub+'/image/'+image.meta.id,404);

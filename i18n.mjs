@@ -1181,6 +1181,52 @@ Object.assign(messages,{
   "Открыть": "Open"
 });
 Object.assign(messages,{'Отклики на заказы':'Offers on your orders'});
+Object.assign(messages,{
+  "Выберите стиль сайта": "Choose your website style",
+  "шаблонов": "templates",
+  "Шаблоны портфолио": "Portfolio templates",
+  "Светлый журнал": "Light editorial",
+  "Современная студия": "Modern studio",
+  "Тёмный минимализм": "Dark minimalism",
+  "Визуальная галерея": "Visual gallery",
+  "Выразительная типографика": "Bold typography",
+  "Чистая архитектура": "Clean architecture",
+  "Контрастный дизайн": "High contrast design",
+  "Мягкая эстетика": "Soft aesthetic",
+  "Фото специалиста": "Profile photo",
+  "Добавьте фото или логотип студии.": "Add a photo or studio logo.",
+  "Выбрать изображение": "Choose image",
+  "Свернуть все": "Collapse all",
+  "Размер предпросмотра": "Preview size",
+  "Компьютер": "Desktop",
+  "Телефон": "Mobile",
+  "Изменения видны здесь сразу. Полная страница доступна после сохранения черновика.": "Changes appear here immediately. Save the draft to open the full page.",
+  "Выберите изображения": "Choose images",
+  "Загрузить новые изображения": "Upload new images",
+  "Загрузка изображений": "Uploading images",
+  "Готово": "Done",
+  "Достигнут лимит элементов": "Item limit reached",
+  "Удалить кейс?": "Delete this case?",
+  "Кейс будет удалён из черновика. Опубликованный сайт изменится только после публикации.": "The case will be removed from the draft. The public website changes only when you publish.",
+  "Переместить выше": "Move up",
+  "Переместить ниже": "Move down",
+  "Новый кейс": "New case",
+  "SEO и дополнительные параметры": "SEO and advanced settings",
+  "Выбрать обложку": "Choose cover",
+  "Выбрать фотографии": "Choose photos",
+  "кейсов": "cases",
+  "фото": "photos",
+  "Есть обложка": "Cover added",
+  "Нет фотографий": "No photos",
+  "Без фото": "No photo",
+  "До 6 фотографий. Порядок выбора определяет порядок галереи.": "Up to 6 photos. Selection order determines gallery order.",
+  "Выберите одну фотографию или оставьте поле пустым.": "Choose one image or leave empty.",
+  "Библиотека пуста. Загрузите изображения ниже.": "The library is empty. Upload images below.",
+  "Изображение": "Image",
+  "Максимум 6 фотографий": "Maximum 6 photos",
+  "Выбрано": "Selected",
+  "До 24 изображений в библиотеке, до 5 МБ каждое": "Up to 24 images, 5 MB each"
+});
 export const translate=(value,lang='ru')=>{
   if(lang==='ru'||typeof value!=='string')return value;
   const dict=Object.hasOwn(dictionaries,lang)?dictionaries[lang]:null;return dict&&Object.hasOwn(dict,value)?dict[value]:Object.hasOwn(messages,value)?messages[value]:value;

@@ -205,26 +205,73 @@ let sectionOrder=Object.keys(sectionNames);
 const pf=$('#portfolioForm');
 function updateEditorState(){$('#editorSaveStatus').textContent=portfolioDirty?t('Есть несохранённые изменения'):hasDraft?t('Черновик сохранён'):t('Новый сайт · ещё не сохранён');$('#editorSaveStatus').classList.toggle('unsaved',portfolioDirty);}
 // Native validation must reveal a collapsed advanced section before focusing its field.
-pf.addEventListener('invalid',e=>{const panel=e.target.closest('details');if(panel)panel.open=true;},true);
+pf.addEventListener('invalid',e=>{for(let node=e.target.parentElement;node;node=node.parentElement)if(node.tagName==='DETAILS')node.open=true;},true);
 function newPortfolio(){return {language,slug:'',name:'',role:'',bio:'',theme:'editorial',accent:'violet',acceptLeads:true,cases:[],services:[],links:[],reviews:[],avatar:'',font:'system',seoTitle:'',seoDescription:'',sections:Object.keys(sectionNames)};}
 const definitions={case:[['title','Название',120],['category','Категория',80],['description','Описание кейса',1800],['seoTitle','SEO-заголовок кейса',120],['seoDescription','SEO-описание кейса',160]],review:[['name','Автор отзыва',100],['quote','Текст отзыва',800]],service:[['title','Услуга',100],['price','Цена / от',80],['description','Описание услуги',400]],link:[['label','Подпись',60],['url','HTTPS-ссылка',500]]};
 function updateImageSelect(select,value){select.replaceChildren();const blank=el('option','Без обложки');blank.value='';select.append(blank);portfolioImages.forEach((f,i)=>{const o=el('option','Обложка '+(portfolioImages.length-i));o.value=f.id;select.append(o);});select.value=value||'';}
-function fieldGroup(kind,value={}){
-  const root=$('#'+kind+'Fields'),max={case:12,service:8,link:5,review:8}[kind];if(root.children.length>=max){notice('Достигнут лимит элементов');return;}
-  const group=el('div',undefined,'portfolio-field');const header=el('div',undefined,'field-head');header.append(el('strong',{case:'Кейс',service:'Услуга',link:'Ссылка',review:'Отзыв'}[kind]),button('Удалить',()=>{group.remove();portfolioDirty=true;updateEditorState();previewPortfolio();},'ghost danger'));header.append(button('↑',()=>{if(group.previousElementSibling){root.insertBefore(group,group.previousElementSibling);portfolioDirty=true;updateEditorState();previewPortfolio();}}),button('↓',()=>{if(group.nextElementSibling){root.insertBefore(group.nextElementSibling,group);portfolioDirty=true;updateEditorState();previewPortfolio();}}));group.append(header);
-  if(kind==='case'){const key=el('input');key.type='hidden';key.dataset.key='key';key.value=value.key||'case-'+crypto.randomUUID().slice(0,12);group.append(key);}
-  for(const [key,label,maxLength] of definitions[kind]){
-    const wrap=el('label',label),input=el(['description','quote','seoDescription'].includes(key)?'textarea':'input');input.dataset.key=key;input.maxLength=maxLength;input.required=key==='title'||kind==='link'||kind==='review';if(['description','quote','seoDescription'].includes(key))input.rows=3;input.value=value[key]||'';wrap.append(input);group.append(wrap);
-  }
-  if(kind==='case'){const wrap=el('label','Обложка'),select=el('select');select.dataset.key='image';select.dataset.imageSelect='';updateImageSelect(select,value.image);wrap.append(select);group.append(wrap);for(let i=0;i<6;i++){const w=el('label','Галерея · фото '+(i+1)),sel=el('select');sel.dataset.gallery='';sel.dataset.imageSelect='';updateImageSelect(sel,value.gallery?.[i]);w.append(sel);group.append(w);}}
-  root.append(group);
+function markPortfolioDirty(){portfolioDirty=true;updateEditorState();previewPortfolio();}
+function fieldGroup(kind,value={},expand=false){
+ const root=$('#'+kind+'Fields'),max={case:12,service:8,link:5,review:8}[kind];if(root.children.length>=max){notice(t('Достигнут лимит элементов'));return null;}
+ const group=el('div',undefined,'portfolio-field'+(kind==='case'?' case-editor-card':''));const header=el('div',undefined,'field-head');
+ const caption=el('strong',t({case:'Кейс',service:'Услуга',link:'Ссылка',review:'Отзыв'}[kind]));caption.dataset.fieldCaption='';header.append(caption);
+ const remove=button(t('Удалить'),async()=>{if(kind==='case'&&!await ask(t('Удалить кейс?'),t('Кейс будет удалён из черновика. Опубликованный сайт изменится только после публикации.')))return;group.remove();markPortfolioDirty();},'ghost danger');header.append(remove);
+ for(const [sign,delta,aria] of [['↑',-1,'Переместить выше'],['↓',1,'Переместить ниже']]){const move=button(sign,()=>{if(delta<0&&group.previousElementSibling)root.insertBefore(group,group.previousElementSibling);if(delta>0&&group.nextElementSibling)root.insertBefore(group.nextElementSibling,group);markPortfolioDirty();});move.setAttribute('aria-label',t(aria));header.append(move);}
+ group.append(header);
+ let body=group,advanced=null;
+ if(kind==='case'){
+  const key=el('input');key.type='hidden';key.dataset.key='key';key.value=value.key||'case-'+crypto.randomUUID().slice(0,12);group.append(key);
+  const detail=el('details',undefined,'case-editor-details');detail.open=expand;const summary=el('summary',undefined,'case-editor-summary'),thumb=el('span',undefined,'case-editor-thumb');thumb.dataset.caseThumb='';const info=el('span',undefined,'case-editor-summary-text');const name=el('strong',value.title||t('Новый кейс'));name.dataset.caseTitle='';const meta=el('small');meta.dataset.caseMeta='';info.append(name,meta);summary.append(thumb,info);detail.append(summary);body=el('div',undefined,'case-editor-body');detail.append(body);group.append(detail);
+  advanced=el('details',undefined,'editor-advanced');advanced.append(el('summary',t('SEO и дополнительные параметры')));
+ }
+ for(const [key,label,maxLength] of definitions[kind]){
+  const wrap=el('label',t(label)),input=el(['description','quote','seoDescription'].includes(key)?'textarea':'input');input.dataset.key=key;input.maxLength=maxLength;input.required=key==='title'||kind==='link'||kind==='review';if(['description','quote','seoDescription'].includes(key))input.rows=3;input.value=value[key]||'';wrap.append(input);(advanced&&key.startsWith('seo')?advanced:body).append(wrap);
+ }
+ if(kind==='case'){
+  const hidden=el('div');hidden.hidden=true;const select=el('select');select.dataset.key='image';select.dataset.imageSelect='';updateImageSelect(select,value.image);hidden.append(select);
+  for(let i=0;i<6;i++){const sel=el('select');sel.dataset.gallery='';sel.dataset.imageSelect='';updateImageSelect(sel,value.gallery?.[i]);hidden.append(sel);}body.append(hidden);
+  const media=el('div',undefined,'case-editor-media'),cover=el('div',undefined,'case-editor-cover'),gallery=el('div',undefined,'case-editor-gallery');
+  const coverImages=el('div',undefined,'case-media-preview');coverImages.dataset.caseCover='';cover.append(el('strong',t('Обложка')),coverImages,button(t('Выбрать обложку'),()=>openPortfolioMedia('single',[select.value],ids=>{select.value=ids[0]||'';markPortfolioDirty();})));
+  const galleryImages=el('div',undefined,'case-media-preview gallery-preview');galleryImages.dataset.caseGallery='';gallery.append(el('strong',t('Галерея')),galleryImages,button(t('Выбрать фотографии'),()=>openPortfolioMedia('gallery',[...group.querySelectorAll('[data-gallery]')].map(x=>x.value).filter(Boolean),ids=>{[...group.querySelectorAll('[data-gallery]')].forEach((x,i)=>x.value=ids[i]||'');markPortfolioDirty();})));
+  media.append(cover,gallery);body.append(media,advanced);
+ }
+ root.append(group);return group;
 }
+function renderMediaImages(root,ids,empty){root.replaceChildren();if(!ids.length)root.append(el('span',t(empty),'media-empty'));for(const id of ids){const img=el('img');img.src='/api/portfolio/images/'+id;img.alt='';img.loading='lazy';root.append(img);}}
+function refreshCaseCards(){
+ const groups=$$('#caseFields > .case-editor-card');$('#caseCounter').textContent=groups.length+' / 12 '+t('кейсов');
+ for(const [i,g] of groups.entries()){const title=g.querySelector('[data-key=title]').value,cover=g.querySelector('[data-key=image]').value,gallery=[...g.querySelectorAll('[data-gallery]')].map(x=>x.value).filter(Boolean);g.querySelector('[data-field-caption]').textContent=t('Кейс')+' '+(i+1);g.querySelector('[data-case-title]').textContent=title||t('Новый кейс');g.querySelector('[data-case-meta]').textContent=gallery.length+' / 6 '+t('фото')+(cover?' · '+t('Есть обложка'):'');renderMediaImages(g.querySelector('[data-case-thumb]'),cover?[cover]:[],'Без обложки');renderMediaImages(g.querySelector('[data-case-cover]'),cover?[cover]:[],'Без обложки');renderMediaImages(g.querySelector('[data-case-gallery]'),gallery,'Нет фотографий');}
+ const avatar=pf.elements.avatar.value;renderMediaImages($('#avatarPickerPreview'),avatar?[avatar]:[],'Без фото');
+}
+let mediaState=null,mediaUploading=false;
+function openPortfolioMedia(mode,ids,apply){
+ mediaState={mode,ids:[...new Set(ids.filter(Boolean))],apply};$('#portfolioMediaTitle').textContent=t(mode==='gallery'?'Выберите фотографии':'Выберите изображение');$('#portfolioMediaHint').textContent=t(mode==='gallery'?'До 6 фотографий. Порядок выбора определяет порядок галереи.':'Выберите одну фотографию или оставьте поле пустым.');$('#portfolioMediaError').textContent='';$('#portfolioMediaInput').value='';drawPortfolioMedia();$('#portfolioMediaDialog').showModal();
+}
+function drawPortfolioMedia(){
+ if(!mediaState)return;const state=mediaState,root=$('#portfolioMediaGrid');root.replaceChildren();
+ if(!portfolioImages.length)root.append(el('p',t('Библиотека пуста. Загрузите изображения ниже.'),'media-empty'));
+ for(const [i,img] of portfolioImages.entries()){const b=el('button',undefined,'ghost portfolio-media-tile');b.type='button';b.dataset.mediaId=img.id;const order=state.ids.indexOf(img.id);b.setAttribute('aria-pressed',String(order>=0));b.setAttribute('aria-label',t('Изображение')+' '+(portfolioImages.length-i));const photo=el('img');photo.src='/api/portfolio/images/'+img.id;photo.alt='';photo.loading='lazy';b.append(photo,el('span',order>=0?String(order+1):'+','media-selection'));b.onclick=()=>{const at=state.ids.indexOf(img.id);if(at>=0)state.ids.splice(at,1);else if(state.mode==='single')state.ids=[img.id];else if(state.ids.length<6)state.ids.push(img.id);else {$('#portfolioMediaError').textContent=t('Максимум 6 фотографий');return;}$('#portfolioMediaError').textContent='';drawPortfolioMedia();root.querySelector('[data-media-id="'+img.id+'"]')?.focus();};root.append(b);}
+ $('#portfolioMediaCount').textContent=t('Выбрано')+': '+state.ids.length+' / '+(state.mode==='gallery'?6:1);
+}
+$('#choosePortfolioAvatar').onclick=()=>openPortfolioMedia('single',[pf.elements.avatar.value],ids=>{pf.elements.avatar.value=ids[0]||'';markPortfolioDirty();});
+$('#portfolioMediaApply').onclick=()=>{if(!mediaState||mediaUploading)return;mediaState.apply(mediaState.ids);$('#portfolioMediaDialog').close();};
+$('#portfolioMediaDialog').addEventListener('cancel',e=>{if(mediaUploading)e.preventDefault();});
+$('#portfolioMediaDialog').addEventListener('close',()=>{mediaState=null;});
+$('#portfolioMediaInput').onchange=async e=>{
+ const state=mediaState,files=[...e.target.files];if(!state||!files.length||mediaUploading)return;
+ if(files.length+portfolioImages.length>24||files.some(f=>f.size>5*1024*1024)){$('#portfolioMediaError').textContent=t('До 24 изображений в библиотеке, до 5 МБ каждое');e.target.value='';return;}
+ mediaUploading=true;const progress=$('#portfolioMediaProgress');progress.hidden=false;progress.max=files.length;progress.value=0;$('#portfolioMediaApply').disabled=true;e.target.disabled=true;const close=$('#portfolioMediaDialog .close');close.disabled=true;const failures=[];
+ try{for(const file of files){try{const response=await request('/api/portfolio/images',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});const image=await response.json();portfolioImages.unshift(image);if(state.mode==='single')state.ids=[image.id];else if(state.ids.length<6)state.ids.push(image.id);}catch(err){failures.push(file.name+': '+err.message);}progress.value++;}refreshCoverChoices();renderCovers();drawPortfolioMedia();$('#portfolioMediaError').textContent=failures.join(' · ');}
+ finally{mediaUploading=false;progress.hidden=true;$('#portfolioMediaApply').disabled=false;e.target.disabled=false;e.target.value='';close.disabled=false;}
+};
+$('#collapseCases').onclick=()=>{for(const node of $$('#caseFields .case-editor-details'))node.open=false;};
+for(const btn of $$('[data-portfolio-theme]'))btn.onclick=()=>{pf.elements.theme.value=btn.dataset.portfolioTheme;markPortfolioDirty();};
+for(const btn of $$('[data-preview-device]'))btn.onclick=()=>{for(const b of $$('[data-preview-device]'))b.setAttribute('aria-pressed',String(b===btn));$('#miniPortfolio').dataset.device=btn.dataset.previewDevice;};
 function getGroups(kind){return [...$('#'+kind+'Fields').children].map(g=>({...Object.fromEntries([...g.querySelectorAll('[data-key]')].map(n=>[n.dataset.key,n.value])),...(kind==='case'?{gallery:[...g.querySelectorAll('[data-gallery]')].map(n=>n.value).filter(Boolean)}:{})}));}
 function collectPortfolio(){return {language:pf.elements.language.value,slug:pf.elements.slug.value.trim(),name:pf.elements.name.value,role:pf.elements.role.value,bio:pf.elements.bio.value,theme:pf.elements.theme.value,accent:pf.elements.accent.value,acceptLeads:pf.elements.acceptLeads.checked,cases:getGroups('case'),services:getGroups('service'),links:getGroups('link'),reviews:getGroups('review'),avatar:pf.elements.avatar.value,font:pf.elements.font.value,seoTitle:pf.elements.seoTitle.value,seoDescription:pf.elements.seoDescription.value,sections:[...sectionOrder]};}
 function previewPortfolio(){
-  const p=collectPortfolio(),mini=$('#miniPortfolio');mini.dataset.theme=p.theme;mini.dataset.accent=p.accent;mini.dataset.font=p.font;const avatar=$('#miniAvatar');avatar.hidden=!p.avatar;if(p.avatar)avatar.src='/api/portfolio/images/'+p.avatar;else avatar.removeAttribute('src');$('#miniName').textContent=(p.name||'Ваше имя')+'.';$('#miniRole').textContent=p.role||'Ваша специализация';$('#miniBio').textContent=p.bio;const grid=$('#miniCases');grid.replaceChildren();
+  const p=collectPortfolio(),mini=$('#miniPortfolio');mini.dataset.theme=p.theme;mini.dataset.accent=p.accent;mini.dataset.font=p.font;for(const btn of $$('[data-portfolio-theme]'))btn.setAttribute('aria-pressed',String(btn.dataset.portfolioTheme===p.theme));const avatar=$('#miniAvatar');avatar.hidden=!p.avatar;if(p.avatar)avatar.src='/api/portfolio/images/'+p.avatar;else avatar.removeAttribute('src');$('#miniName').textContent=(p.name||'Ваше имя')+'.';$('#miniRole').textContent=p.role||'Ваша специализация';$('#miniBio').textContent=p.bio;const grid=$('#miniCases');grid.replaceChildren();
   for(const c of p.cases.slice(0,4)){const item=el('div',undefined,'mini-case');if(c.image){const img=el('img');img.src='/api/portfolio/images/'+c.image;img.alt='';item.append(img);}item.append(el('strong',c.title||'Новый кейс'));grid.append(item);}
-  if(!p.cases.length)grid.append(el('p','Здесь будут ваши работы.'));
+  if(!p.cases.length)grid.append(el('p',t('Здесь будут ваши работы.')));refreshCaseCards();
 }
 function publicationState(){$('#draftPreview').hidden=!hasDraft;const link=$('#portfolioLink');$('#portfolioStatus').textContent=portfolioPublished?'Сайт опубликован. Черновик можно изменить отдельно.':'Сайт не опубликован';link.hidden=!portfolioPublished;link.href=portfolioPublished?'/p/'+publishedSlug:'#';$('#unpublish').hidden=!portfolioPublished;}
 function renderSectionOrder(){const root=$('#sectionOrder');root.replaceChildren();sectionOrder.forEach((key,i)=>{const row=el('div',undefined,'section-order-item');row.append(el('strong',sectionNames[key]),button('↑',()=>moveSection(i,-1)),button('↓',()=>moveSection(i,1)));root.append(row);});}
@@ -237,7 +284,7 @@ async function openPortfolio(){try{const p=await api('/api/portfolio');portfolio
 $('#portfolioButton').onclick=()=>{if($('#portfolioEditor').hidden)openPortfolio();};
 $('#portfolioBack').onclick=async()=>{if(portfolioDirty&&!await ask('Вернуться к проектам?','Несохранённые изменения черновика будут потеряны.'))return;await dashboard();};
 $('#refreshLeads').onclick=refreshLeads;
-for(const kind of ['case','service','link','review'])$('#add'+kind[0].toUpperCase()+kind.slice(1)).onclick=()=>{fieldGroup(kind);portfolioDirty=true;updateEditorState();previewPortfolio();};
+for(const kind of ['case','service','link','review'])$('#add'+kind[0].toUpperCase()+kind.slice(1)).onclick=()=>{const group=fieldGroup(kind,{},true);if(group){markPortfolioDirty();group.querySelector('input:not([type=hidden])')?.focus();}};
 pf.oninput=()=>{portfolioDirty=true;updateEditorState();previewPortfolio();};
 pf.onsubmit=async e=>{e.preventDefault();const publish=e.submitter?.value==='publish';if(publish&&!await ask('Опубликовать сайт?','Имя, описание, кейсы, обложки, услуги и ссылки станут доступны всем посетителям. Публикуйте только разрешённые материалы.'))return;const buttons=[...pf.querySelectorAll('button[type=submit]')];buttons.forEach(b=>b.disabled=true);$('#portfolioError').textContent='';try{const result=await api('/api/portfolio','PUT',{...collectPortfolio(),publish});portfolioPublished=result.published;hasDraft=true;publishedSlug=result.draft.slug;loadFields(result.draft);portfolioDirty=false;updateEditorState();publicationState();notice(publish?'Сайт опубликован':'Черновик сохранён');}catch(e){$('#portfolioError').textContent=e.message;}finally{buttons.forEach(b=>b.disabled=false);}};
 $('#unpublish').onclick=async()=>{if(!await ask('Снять сайт с публикации?','Публичная страница и обложки перестанут быть доступны. Черновик сохранится.'))return;try{await api('/api/portfolio','DELETE');portfolioPublished=false;publicationState();notice('Сайт снят с публикации');}catch(e){notice(e.message);}};

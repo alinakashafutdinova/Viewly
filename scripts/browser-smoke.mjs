@@ -192,11 +192,11 @@ try{
   assert.match(await page.locator('#editorSaveStatus').textContent(),/несохранённые/);
   await page.locator('#portfolioForm input[name=role]').fill('Designer');
   await page.locator('#portfolioForm textarea[name=bio]').fill('A creative portfolio');
-  await page.locator('#portfolioForm select[name=theme]').selectOption('gallery');
+  await page.locator('[data-portfolio-theme=gallery]').click();assert.equal(await page.locator('#portfolioForm select[name=theme]').inputValue(),'gallery');await page.locator('[data-preview-device=mobile]').click();assert.equal(await page.locator('#miniPortfolio').getAttribute('data-device'),'mobile');await page.locator('[data-preview-device=desktop]').click();
   await page.locator('#portfolioForm select[name=font]').selectOption('serif');
   await page.locator('#addReview').click();await page.locator('#reviewFields [data-key=name]').fill('Client');await page.locator('#reviewFields [data-key=quote]').fill('Excellent work');
   await page.locator('#addCase').click();
-  await page.locator('#caseFields [data-key=title]').fill('My branding');
+  await page.locator('#caseFields [data-key=title]').fill('My branding');await page.locator('#caseFields .case-editor-card').getByRole('button',{name:'Выбрать обложку'}).click();await page.locator('#portfolioMediaDialog').waitFor();await page.locator('#portfolioMediaApply').click();await page.locator('#collapseCases').click();assert.equal(await page.locator('#caseFields .case-editor-details').getAttribute('open'),null);
   await page.locator('#portfolioForm button[value=draft]').click();
   await page.locator('#draftPreview').waitFor();
   assert.equal(await page.locator('#editorSaveStatus').textContent(),'Черновик сохранён');

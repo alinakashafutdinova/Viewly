@@ -3,7 +3,7 @@ import {translate} from './i18n.mjs';
 // Public portfolio content is deliberately independent of private projects.
 const uuid=/^[a-f0-9-]{36}$/;
 const slugPattern=/^[a-z0-9](?:[a-z0-9-]{1,46}[a-z0-9])$/;
-const themes=['editorial','studio','noir','gallery','type'];
+const themes=['editorial','studio','noir','gallery','type','minimal','contrast','atelier'];
 const fonts=['system','serif','mono'];
 const sections=['work','services','reviews','contact'];
 export function imageIds(p){return [...new Set([p.avatar,...p.cases.flatMap(c=>[c.image,...(c.gallery||[])])].filter(Boolean))];}
