@@ -208,3 +208,24 @@ body .v-path{border-radius:24px}
 body .v-path-pro{background:var(--brand-lime)}
 body .auth-story em{color:var(--brand-lilac)}
 @media(max-width:600px){body .brand .mark svg{width:32px;height:32px}body .v-path{border-radius:18px}}
+
+/* TALOWN / 03 — marketplace controls */
+body .v-mode-bar{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px 18px;gap:12px}
+body .role-switch{gap:4px;padding:4px;background:var(--soft);border-radius:14px}
+body .role-switch>button[aria-pressed=true]{background:var(--brand-ink);color:var(--brand-paper);border-color:transparent}
+html[data-theme=dark] body .role-switch>button[aria-pressed=true]{background:var(--brand-lime);color:var(--brand-ink)}
+body input[type=date]{appearance:auto;-webkit-appearance:auto;color:var(--ink);background:var(--surface);border:1px solid var(--line);padding:10px 12px;min-height:44px;border-radius:12px;font:inherit;width:100%;min-width:0}
+body input[type=date]::-webkit-calendar-picker-indicator{cursor:pointer;padding:5px}
+body .market-search{background:var(--surface);padding:clamp(12px,2vw,20px);border:1px solid var(--line);border-radius:20px;gap:10px}
+body .market-search>button{min-height:44px}
+body .market-filters{background:var(--bg);border-radius:14px}
+body .market-filters summary,body .offer-templates summary{cursor:pointer;font-weight:650;padding:8px 0}
+body .market-filters label.inline{min-height:44px;display:flex;align-items:center;gap:10px}
+body .offer-composer{display:grid;gap:14px}
+body .offer-composer label{min-width:0;margin:0}
+body .offer-templates{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--bg)}
+body .offer-templates[open]{display:grid;gap:8px}
+body .offer-templates>button{min-height:44px;margin:4px 4px 0 0}
+body .offer-terms{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:12px;background:var(--soft);border-radius:12px}
+body .offer-terms strong{font-size:20px}
+@media(max-width:600px){body .v-mode-bar{padding:10px;flex-wrap:wrap}body .role-switch{width:100%}body .role-switch>button{flex:1}body .market-search{border-radius:16px}}
