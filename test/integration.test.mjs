@@ -430,6 +430,7 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     assert.ok((await(await status('/api/market/invitations',200,'GET',undefined,other)).json()).some(x=>x.order_id===order));
     assert.equal((await(await status(orderPath,200,'GET',undefined,other)).json()).invited,true);
     await status(orderPath+'/offer',200,'POST',{message:'I can help'},other);
+    const offeredOrders=await(await status('/api/market/orders?role=specialist&offered=1',200,'GET',undefined,other)).json();assert.ok(offeredOrders.some(o=>orderPath.endsWith(o.id)));assert.equal((await(await status('/api/market/orders?role=specialist&offered=1',200,'GET',undefined,owner)).json()).length,0);await status('/api/market/orders?role=customer&offered=1',400,'GET',undefined,owner);
     assert.equal((await(await status('/api/market/invitations',200,'GET',undefined,other)).json()).length,0);
     await status(orderPath+'/offer',409,'POST',{message:'Again'},other);
     const chatPath=orderPath+'/chat/'+workerId;

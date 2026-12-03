@@ -1180,6 +1180,7 @@ Object.assign(messages,{
   "Повторить": "Retry",
   "Открыть": "Open"
 });
+Object.assign(messages,{'Отклики на заказы':'Offers on your orders'});
 export const translate=(value,lang='ru')=>{
   if(lang==='ru'||typeof value!=='string')return value;
   const dict=Object.hasOwn(dictionaries,lang)?dictionaries[lang]:null;return dict&&Object.hasOwn(dict,value)?dict[value]:Object.hasOwn(messages,value)?messages[value]:value;
