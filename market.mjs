@@ -12,7 +12,7 @@ export const rules=[
  'Viewly пока не проводит платежи и не гарантирует оплату. Бюджет является предложением, а не защищённым депозитом.'
 ];
 const uuid=/^[a-f0-9-]{36}$/;
-export function marketHandler({query,all,run,transaction,user,input,json,fail,text,lock,limit,send,folder,path,secure,mailer,storeChatImage}){
+export function marketHandler({query,all,run,transaction,user,input,json,fail,text,lock,limit,send,folder,path,secure,mailer,storeChatImage,realtime}){
  const now=()=>Date.now();
  const optional=(v,max)=>typeof v==='string'&&v.length<=max?v.trim():fail(400,'Проверьте заполнение полей');
  const block=async id=>!!await query('SELECT owner FROM account_blocks WHERE owner=?',id);
@@ -147,7 +147,7 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
     await storeChatImage(req,u,messageId,async size=>{
      const pending=await query("SELECT id FROM market_notices WHERE owner=? AND order_id=? AND kind='message' AND seen=0 AND created>? LIMIT 1",recipient,id,now()-60000);
      await transaction([['INSERT INTO market_messages(id,order_id,worker,author,message,created) VALUES(?,?,?,?,?,?)',messageId,id,worker,u.id,'📎 Фото',now()],['INSERT INTO market_chat_images(message_id,owner,bytes) VALUES(?,?,?)',messageId,u.id,size],...(!pending?[note(recipient,id,'message')]:[])]);
-    });json(res,{id:messageId},201);return true;
+    });void realtime?.publish([realtime.personal(recipient),realtime.personal(u.id)],'chat-changed');json(res,{id:messageId},201);return true;
    }finally{unlockOrder?.();release();}
   }
   const chat=/^\/api\/market\/orders\/([a-f0-9-]{36})\/chat\/([a-f0-9-]{36})$/.exec(p);
@@ -166,7 +166,7 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
     const recipient=u.id===order.owner?worker:order.owner;
     const pending=await query("SELECT id FROM market_notices WHERE owner=? AND order_id=? AND kind='message' AND seen=0 AND created>? LIMIT 1",recipient,id,now()-60000);
     await transaction([['INSERT INTO market_messages(id,order_id,worker,author,message,created) VALUES(?,?,?,?,?,?)',randomUUID(),id,worker,u.id,message,now()],...(!pending?[note(recipient,id,'message')]:[])]);
-    json(res,{ok:true},201);return true;
+    void realtime?.publish([realtime.personal(recipient),realtime.personal(u.id)],'chat-changed');json(res,{ok:true},201);return true;
    }finally{unlockOrder?.();release();}
   }
   if(p==='/api/market/profile'&&m==='GET'){json(res,{profile:await profile(u.id),details:await details(u.id),version:RULES_VERSION});return true;}
@@ -237,7 +237,7 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
     const images=b.images??[];if(!Array.isArray(images)||images.length>5||new Set(images).size!==images.length||images.some(x=>typeof x!=='string'||!uuid.test(x)))fail(400,'До пяти изображений');
     for(const id of images)if(!await query('SELECT id FROM portfolio_images WHERE id=? AND owner=?',id,u.id))fail(400,'Изображение не принадлежит вам');
     if(Number((await query('SELECT COUNT(*) n FROM market_orders WHERE owner=?',u.id)).n)>=100)fail(409,'Лимит заказов достигнут');
-    const id=randomUUID();await run('INSERT INTO market_orders(id,owner,title,specialty,task,description,deadline,currency,budget,images,status,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',id,u.id,title,b.specialty,b.task,description,deadline,b.currency,b.budget,JSON.stringify(images),'open',now());json(res,{id},201);return true;
+    const id=randomUUID();await run('INSERT INTO market_orders(id,owner,title,specialty,task,description,deadline,currency,budget,images,status,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',id,u.id,title,b.specialty,b.task,description,deadline,b.currency,b.budget,JSON.stringify(images),'open',now());void realtime?.publish([realtime.orders],'order-created');json(res,{id},201);return true;
    }finally{release();}
   }
   if(p==='/api/market/notices'&&m==='GET'){json(res,await all('SELECT id,order_id,kind,created,seen FROM market_notices WHERE owner=? ORDER BY created DESC LIMIT 100',u.id));return true;}
