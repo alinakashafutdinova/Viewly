@@ -123,6 +123,22 @@ try{
   ]);
  }
 
+ // Local administration is opt-in. The password rotates on each explicit launch.
+ const adminId=id('demo-admin'),adminEmail='admin@viewly.demo.invalid';
+ if(process.argv.includes('--admin')){
+  const secret=randomBytes(18).toString('base64url'),salt=randomBytes(16).toString('hex'),hash=salt+':'+scryptSync(secret,salt,64).toString('hex');
+  if(await db.query('SELECT id FROM users WHERE id=?',adminId))await db.run('UPDATE users SET password=? WHERE id=?',hash,adminId);
+  else await db.run('INSERT INTO users(id,email,password,registered_at,verified_at) VALUES(?,?,?,?,?)',adminId,adminEmail,hash,now,now);
+  await db.transaction([['DELETE FROM sessions WHERE user_id=?',adminId],['DELETE FROM admins WHERE owner=?',adminId],['INSERT INTO admins(owner) VALUES(?)',adminId]]);
+  console.log('DEMO ADMIN: '+adminEmail+' / '+secret);
+ }else if(await db.query('SELECT id FROM users WHERE id=?',adminId)){
+  await db.transaction([['DELETE FROM sessions WHERE user_id=?',adminId],['DELETE FROM admins WHERE owner=?',adminId]]);
+ }
+ // Fictional support ticket and report, intentionally tied to demo accounts only.
+ const ticket=id('demo-support-ticket'),report=id('demo-report'),target=id('order-0');
+ if(!await db.query('SELECT id FROM support_tickets WHERE id=?',ticket))await db.transaction([['INSERT INTO support_tickets(id,owner,subject,status,created,updated) VALUES(?,?,?,?,?,?)',ticket,demoCustomer,'DEMO: Как открыть согласование?','open',now,now],['INSERT INTO support_messages(id,ticket_id,actor,message,created) VALUES(?,?,?,?,?)',id('demo-support-message'),ticket,'user','DEMO: Где найти защищённые превью?',now]]);
+ if(!await db.query('SELECT id FROM market_reports WHERE id=?',report))await db.run('INSERT INTO market_reports(id,reporter,kind,target,secondary_id,reason,detail,snapshot,status,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?)',report,demoCustomer,'order',target,'','other','DEMO: Учебная жалоба, реального нарушения нет.',JSON.stringify({title:sample[0][5]+' · DEMO',description:'Демонстрационное объявление.'}),'open',now,now);
+
 }finally{await db.close();}
 console.log('DEMO: отдельная локальная база, 35 примеров заказов, 16 портфолио, общий проект двух тестовых аккаунтов.\nЗаказчик: customer@viewly.demo.invalid\nИсполнитель: specialist@viewly.demo.invalid\nПароль: ViewlyDemo2026!\nhttp://127.0.0.1:3000');
 if(seedOnly)process.exit(0);

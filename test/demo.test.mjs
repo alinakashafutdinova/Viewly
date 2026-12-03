@@ -19,6 +19,7 @@ test('demo seed is isolated and repeatable, with usable local accounts',async()=
  try{
   const args=['scripts/demo.mjs','--seed-only'],env={...process.env,NODE_ENV:'test',VIEWLY_DEMO_TEST_DIR:dir};
   execFileSync(process.execPath,args,{env});execFileSync(process.execPath,args,{env});
+  const adminOutput=execFileSync(process.execPath,[...args,'--admin'],{env}).toString();assert.match(adminOutput,/DEMO ADMIN: admin@viewly\.demo\.invalid \/ [A-Za-z0-9_-]+/);
   const db=new DatabaseSync(path.join(dir,'viewly.sqlite'));
   try{
    assert.equal(Number(db.prepare("SELECT COUNT(*) n FROM market_orders WHERE title LIKE '%DEMO'").get().n),35);
@@ -26,6 +27,7 @@ test('demo seed is isolated and repeatable, with usable local accounts',async()=
    assert.equal(Number(db.prepare("SELECT COUNT(*) n FROM market_orders WHERE status='open'").get().n),16);
    assert.equal(Number(db.prepare('SELECT COUNT(*) n FROM portfolios WHERE published IS NOT NULL').get().n),16);
    assert.equal(Number(db.prepare('SELECT COUNT(*) n FROM market_reviews').get().n),32);
+   assert.equal(Number(db.prepare('SELECT COUNT(*) n FROM admins').get().n),1);assert.equal(Number(db.prepare('SELECT COUNT(*) n FROM support_tickets').get().n),1);assert.equal(Number(db.prepare('SELECT COUNT(*) n FROM market_reports').get().n),1);
    const linked=db.prepare('SELECT * FROM market_workspaces').get();assert.equal(Number(linked.review_enabled),1);const file=db.prepare('SELECT id FROM files WHERE project=?').get(linked.project_id);assert.ok((await stat(path.join(dir,file.id,'1.jpg'))).size>0);assert.equal(Number(db.prepare('SELECT paid_minor FROM portfolio_leads WHERE id=?').get(linked.lead_id).paid_minor),0);
    const chatImage=db.prepare('SELECT message_id,bytes FROM market_chat_images').get();assert.ok(chatImage);assert.equal(Number(db.prepare('SELECT COUNT(*) n FROM market_chat_images').get().n),1);assert.equal((await stat(path.join(dir,chatImage.message_id,'cover.jpg'))).size,Number(chatImage.bytes));
    const image=db.prepare('SELECT id,bytes FROM portfolio_images LIMIT 1').get();assert.equal((await stat(path.join(dir,image.id,'cover.jpg'))).size,Number(image.bytes));
@@ -34,5 +36,6 @@ test('demo seed is isolated and repeatable, with usable local accounts',async()=
    const other=db.prepare('SELECT password FROM users WHERE email=?').get('worker0@viewly.demo.invalid');
    const [otherSalt,otherHash]=other.password.split(':');assert.notEqual(scryptSync('ViewlyDemo2026!',otherSalt,64).toString('hex'),otherHash);
   }finally{db.close();}
+  execFileSync(process.execPath,args,{env});const after=new DatabaseSync(path.join(dir,'viewly.sqlite'));try{assert.equal(Number(after.prepare('SELECT COUNT(*) n FROM admins').get().n),0);}finally{after.close();}
  }finally{await rm(dir,{recursive:true,force:true});}
 });

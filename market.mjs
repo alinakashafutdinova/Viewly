@@ -198,7 +198,8 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
    const offered=!!await query('SELECT worker FROM market_offers WHERE order_id=? AND worker=?',id,u.id);
    const reviewed=!!await query('SELECT author FROM market_reviews WHERE order_id=? AND author=?',id,u.id);
    const workspace=r.worker&&(r.owner===u.id||r.worker===u.id)?await query('SELECT project_id,lead_id,review_enabled FROM market_workspaces WHERE order_id=?',id):null;
-   json(res,{...await card(r,u),workspace:r.worker===u.id?{project_id:workspace?.project_id||null,lead_id:workspace?.lead_id||null,review_enabled:!!workspace?.project_id&&!!Number(workspace.review_enabled)}:r.owner===u.id?{review_enabled:!!workspace?.project_id&&!!Number(workspace.review_enabled)}:null,offers,offered,reviewed,invited:!!await query("SELECT worker FROM market_invitations WHERE order_id=? AND worker=? AND status='pending'",id,u.id),viewer_id:u.id});return true;
+   const moderation=r.owner===u.id?await query('SELECT reason,created FROM market_order_moderation WHERE order_id=?',id):null;
+   json(res,{...await card(r,u),moderation:moderation?{reason:moderation.reason,created:Number(moderation.created)}:null,workspace:r.worker===u.id?{project_id:workspace?.project_id||null,lead_id:workspace?.lead_id||null,review_enabled:!!workspace?.project_id&&!!Number(workspace.review_enabled)}:r.owner===u.id?{review_enabled:!!workspace?.project_id&&!!Number(workspace.review_enabled)}:null,offers,offered,reviewed,invited:!!await query("SELECT worker FROM market_invitations WHERE order_id=? AND worker=? AND status='pending'",id,u.id),viewer_id:u.id});return true;
   }
   if(m!=='POST'||!action||image)fail(405,'Метод не поддерживается');
   const releaseOwner=lock(u.id);let releaseOrder;

@@ -622,7 +622,7 @@ const app=http.createServer(async(req,res)=>{
           const order=await query('SELECT id,owner,status,title FROM market_orders WHERE id=?',id);
           if(!order)fail(404,'Заказ не найден');if(order.status!=='open')fail(409,'Можно снять только открытый заказ');
           const reason=text(b.reason,400);
-          await transaction([["UPDATE market_orders SET status='cancelled' WHERE id=? AND status='open'",id],['INSERT INTO market_notices(id,owner,order_id,kind,created,seen) VALUES(?,?,?,?,?,0)',randomUUID(),order.owner,id,'moderation_withdrawn',now()],audit(u.email,id,'order_withdrawn',reason)]);
+          await transaction([["UPDATE market_orders SET status='cancelled' WHERE id=? AND status='open'",id],['INSERT INTO market_order_moderation(order_id,reason,created) VALUES(?,?,?)',id,reason,now()],['INSERT INTO market_notices(id,owner,order_id,kind,created,seen) VALUES(?,?,?,?,?,0)',randomUUID(),order.owner,id,'moderation_withdrawn',now()],audit(u.email,id,'order_withdrawn',reason)]);
           return json(res,{ok:true});
         }
         fail(405,'Метод не поддерживается');
