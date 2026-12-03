@@ -26,8 +26,8 @@ export function installDatePickers(locale,t){
  today.onclick=()=>choose(ymd(new Date()));clear.onclick=()=>choose('');dialog.addEventListener('close',()=>{if(trigger?.isConnected)trigger.focus();target=trigger=null;});
  function enhance(input){
   if(input.dataset.talCalendar||input.disabled||!input.closest('#marketSearch,#marketOrderForm,.offer-composer'))return;
-  input.dataset.talCalendar='true';const b=make('button',t('Календарь'),'ghost tal-calendar-open');b.type='button';b.setAttribute('aria-haspopup','dialog');b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(dialog.open)return;target=input;trigger=b;let base=input.value||ymd(new Date());if(input.min&&base<input.min)base=input.min;if(input.max&&base>input.max)base=input.max;view=parse(base);render();dialog.showModal();});input.after(b);
+  input.dataset.talCalendar='true';const b=make('button',t('Календарь'),'ghost tal-calendar-open');b.type='button';b.setAttribute('aria-haspopup','dialog');b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(dialog.open)return;target=input;trigger=b;let base=input.value||ymd(new Date());if(input.min&&base<input.min)base=input.min;if(input.max&&base>input.max)base=input.max;view=parse(base);render();dialog.showModal();});const label=input.closest('label');if(label){const wrap=make('div',undefined,'tal-date-field');label.before(wrap);wrap.append(label,b);}else input.after(b);
  }
  function scan(){document.querySelectorAll('input[type=date]').forEach(enhance);}
- scan();new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});
+ scan();new MutationObserver(records=>{for(const r of records)for(const n of r.addedNodes)if(n.nodeType===1){if(n.matches('input[type=date]'))enhance(n);n.querySelectorAll('input[type=date]').forEach(enhance);}}).observe(document.body,{childList:true,subtree:true});
 }
