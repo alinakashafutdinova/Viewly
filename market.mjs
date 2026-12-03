@@ -64,16 +64,27 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
    }finally{release();}
   }
   if(p==='/api/market/chats'&&m==='GET'){
-   const rows=await all("SELECT o.id AS order_id,o.title,o.status,o.owner,o.worker AS assigned_worker,f.worker,p.name AS worker_name,c.name AS customer_name,(SELECT MAX(m.created) FROM market_messages m WHERE m.order_id=o.id AND m.worker=f.worker) AS last_message FROM market_offers f JOIN market_orders o ON o.id=f.order_id JOIN market_profiles p ON p.owner=f.worker JOIN market_profiles c ON c.owner=o.owner WHERE (o.owner=? OR f.worker=?) AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=o.owner OR b.owner=f.worker) ORDER BY COALESCE(last_message,f.created) DESC,o.id,f.worker LIMIT 100",u.id,u.id);
-   json(res,rows.map(r=>({...r,peer:r.owner===u.id?r.worker_name:r.customer_name,writable:r.status==='open'||r.status==='active'&&r.worker===r.assigned_worker})));return true;
+   const rows=await all("SELECT o.id AS order_id,o.title,o.status,o.owner,o.worker AS assigned_worker,f.worker,p.name AS worker_name,c.name AS customer_name,(SELECT MAX(m.created) FROM market_messages m WHERE m.order_id=o.id AND m.worker=f.worker) AS last_message,(SELECT mm.message FROM market_messages mm WHERE mm.order_id=o.id AND mm.worker=f.worker ORDER BY mm.created DESC,mm.id DESC LIMIT 1) AS last_text,(SELECT COUNT(*) FROM market_messages mm WHERE mm.order_id=o.id AND mm.worker=f.worker AND mm.author<>? AND NOT EXISTS (SELECT 1 FROM market_message_reads rr WHERE rr.message_id=mm.id AND rr.reader=?)) AS unread FROM market_offers f JOIN market_orders o ON o.id=f.order_id JOIN market_profiles p ON p.owner=f.worker JOIN market_profiles c ON c.owner=o.owner WHERE (o.owner=? OR f.worker=?) AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=o.owner OR b.owner=f.worker) ORDER BY COALESCE(last_message,f.created) DESC,o.id,f.worker LIMIT 100",u.id,u.id,u.id,u.id);
+   json(res,rows.map(r=>({...r,unread:Number(r.unread),last_message:r.last_message===null?null:Number(r.last_message),peer:r.owner===u.id?r.worker_name:r.customer_name,writable:r.status==='open'||r.status==='active'&&r.worker===r.assigned_worker})));return true;
+  }
+  const chatRead=/^\/api\/market\/orders\/([a-f0-9-]{36})\/chat\/([a-f0-9-]{36})\/read$/.exec(p);
+  if(chatRead&&m==='POST'){
+   const [,id,worker]=chatRead,release=lock(u.id);try{
+    const order=await getOrder(id);await thread(order,worker,u);const b=await input(req),ids=b.ids;
+    if(!Array.isArray(ids)||ids.length>500||ids.some(x=>typeof x!=='string'||!uuid.test(x)))fail(400,'Некорректные сообщения');
+    const unique=[...new Set(ids)];if(!unique.length){json(res,{ok:true});return true;}
+    const rows=await all('SELECT mm.id FROM market_messages mm WHERE mm.order_id=? AND mm.worker=? AND mm.author<>? AND mm.id IN ('+unique.map(()=>'?').join(',')+') AND NOT EXISTS (SELECT 1 FROM market_message_reads rr WHERE rr.message_id=mm.id)',id,worker,u.id,...unique);
+    if(rows.length)await transaction(rows.map(row=>['INSERT INTO market_message_reads(message_id,reader,read_at) VALUES(?,?,?)',row.id,u.id,now()]));
+    json(res,{ok:true});return true;
+   }finally{release();}
   }
   const chat=/^\/api\/market\/orders\/([a-f0-9-]{36})\/chat\/([a-f0-9-]{36})$/.exec(p);
   if(chat&&['GET','POST'].includes(m)){
    const [,id,worker]=chat;
    if(m==='GET'){
     const order=await getOrder(id),access=await thread(order,worker,u);
-    const rows=await all('SELECT id,author,message,created FROM market_messages WHERE order_id=? AND worker=? ORDER BY created,id LIMIT 500',id,worker);
-    json(res,{title:order.title,peer:(await profile(u.id===order.owner?worker:order.owner)).name,writable:access.writable,messages:rows.map(r=>({...r,mine:r.author===u.id,created:Number(r.created)}))});return true;
+    const rows=await all('SELECT mm.id,mm.author,mm.message,mm.created,rr.read_at FROM market_messages mm LEFT JOIN market_message_reads rr ON rr.message_id=mm.id WHERE mm.order_id=? AND mm.worker=? ORDER BY mm.created,mm.id LIMIT 500',id,worker);
+    json(res,{title:order.title,peer:(await profile(u.id===order.owner?worker:order.owner)).name,writable:access.writable,messages:rows.map(r=>({...r,mine:r.author===u.id,created:Number(r.created),read:r.read_at!==null,read_at:undefined}))});return true;
    }
    const release=lock(u.id);let unlockOrder;try{
     unlockOrder=lock('market:'+id);await ready(u);limit('market-chat:'+u.id,30,60000);

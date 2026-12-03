@@ -1228,6 +1228,30 @@ Object.assign(messages,{
   "До 24 изображений в библиотеке, до 5 МБ каждое": "Up to 24 images, 5 MB each"
 });
 Object.assign(messages,{'Категории работ':'Work categories','Все работы':'All work','Открыть изображение':'Open image','Просмотр изображения':'Image preview','Предыдущее изображение':'Previous image','Следующее изображение':'Next image','Следующая работа':'Next project'});
+Object.assign(messages,{
+  "Диалоги": "Conversations",
+  "Поиск по диалогам": "Search conversations",
+  "Имя или название заказа": "Name or order title",
+  "Фильтр переписок": "Conversation filter",
+  "Все": "All",
+  "Непрочитанные": "Unread",
+  "Выберите диалог": "Choose a conversation",
+  "Здесь будут сообщения по вашим заказам.": "Messages about your orders will appear here.",
+  "Переписка": "Conversation",
+  "К списку диалогов": "Back to conversations",
+  "К заказу": "View order",
+  "К последним сообщениям": "Go to latest messages",
+  "Напишите сообщение…": "Write a message…",
+  "Повторить загрузку": "Retry loading",
+  "Непрочитанных": "Unread",
+  "Сообщений пока нет": "No messages yet",
+  "Можно писать": "Open for messages",
+  "Только чтение": "Read only",
+  "Прочитано": "Read",
+  "Отправлено": "Sent",
+  "Начните с уточнения деталей заказа.": "Start by discussing the order details.",
+  "Переписка появится после отклика на заказ.": "A conversation appears after an offer is made."
+});
 export const translate=(value,lang='ru')=>{
   if(lang==='ru'||typeof value!=='string')return value;
   const dict=Object.hasOwn(dictionaries,lang)?dictionaries[lang]:null;return dict&&Object.hasOwn(dict,value)?dict[value]:Object.hasOwn(messages,value)?messages[value]:value;

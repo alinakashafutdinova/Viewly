@@ -97,7 +97,7 @@ try{
   assert.ok((await(await chatContext.request.get(origin+'/api/market/invitations')).json()).some(x=>x.order_id===browserOrder.id));
   assert.equal((await chatContext.request.post(origin+'/api/market/orders/'+browserOrder.id+'/offer',{data:{message:'I can help'}})).status(),200);
   await page.locator('[data-market-view=chats]').click();await page.locator('#marketChats').getByText('Chat Worker',{exact:true}).waitFor();
-  await page.locator('#marketChats').getByRole('button',{name:'Открыть переписку',exact:true}).click();
+  await page.locator('#chatSearch').fill('zz-no-conversation');await page.locator('#chatInboxList').getByText('Ничего не найдено.').waitFor();await page.locator('#chatSearch').fill('Chat Worker');await page.locator('#chatInboxList').getByRole('button',{name:/Открыть переписку/}).click();await page.locator('#chatInline').waitFor();assert.equal(await page.locator('#marketChatDialog').isVisible(),false);
   await page.locator('#marketChatForm textarea').fill('Hello from browser');await page.locator('#marketChatForm button[type=submit]').click();await page.locator('#marketChatMessages').getByText('Hello from browser',{exact:true}).waitFor();
   const chatWorker=await(await chatContext.request.get(origin+'/api/me')).json();
   const browserChat=await(await chatContext.request.get(origin+'/api/market/orders/'+browserOrder.id+'/chat/'+chatWorker.id)).json();assert.equal(browserChat.messages[0].message,'Hello from browser');
@@ -106,7 +106,7 @@ try{
   await page.screenshot({path:'test-artifacts/market-chat.png',fullPage:true,animations:'disabled'});
   await page.locator('#marketChatMessages .chat-bubble').filter({hasText:'Hello customer'}).getByRole('button',{name:'Пожаловаться',exact:true}).click();
   await page.locator('#marketReportForm textarea').fill('Browser moderation test');await page.locator('#marketReportForm button[type=submit]').click();await page.locator('#marketReportDialog').waitFor({state:'hidden'});
-  await page.locator('#marketChatDialog [data-close=marketChatDialog]').click();
+  assert.equal(await page.locator('#chatInline').isVisible(),true);
   await page.locator('#marketMore summary').click();await page.locator('[data-market-view=reports]').click();await page.locator('#marketReports').getByText('На рассмотрении',{exact:true}).waitFor();
   await chatContext.close();
   await page.locator('#workspaceHome').click();
