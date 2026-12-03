@@ -356,3 +356,5 @@ body .tal-plan-history-row{display:grid;gap:5px;padding:12px 0;border-bottom:1px
 body .tal-plan-history-row p{margin:0;font-size:13px}
 body .tal-plan .actions{flex-wrap:wrap}
 @media(max-width:540px){body .tal-plan-card .actions>button{flex:1 1 100%;min-height:44px}}
+
+body .tal-live-status{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}body .tal-live-status::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}body .tal-live-status[data-state=connected]::before{background:#75a337}body .tal-live-status[data-state=connecting]::before{background:var(--brand-lilac)}
