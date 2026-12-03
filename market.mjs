@@ -93,7 +93,7 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
     const revision=plan.revision+1,stages=JSON.stringify(plan.stages),history=JSON.stringify(plan.history);
     if(Buffer.byteLength(stages)>60000||Buffer.byteLength(history)>200000)fail(400,'Превышен размер плана');
     const statement=plan.revision?['UPDATE market_order_plans SET revision=?,stages=?,history=? WHERE order_id=?',revision,stages,history,id]:['INSERT INTO market_order_plans(revision,stages,history,order_id) VALUES(?,?,?,?)',revision,stages,history,id];
-    await transaction([statement]);json(res,{revision,stages:plan.stages,history:plan.history});return true;
+    const eventKind={submit:'plan_submitted',approve:'plan_approved',changes:'plan_changes'}[event];await transaction([statement,...(eventKind?[note(worker?r.owner:r.worker,id,eventKind)]:[])]);json(res,{revision,stages:plan.stages,history:plan.history});return true;
    }finally{release();}
   }
   if(p==='/api/market/service-packages'&&m==='GET'){json(res,{packages:await packages(u.id)});return true;}
