@@ -488,7 +488,8 @@ const app=http.createServer(async(req,res)=>{
       if(!validMailbox(email)||pass.length<12)fail(400,'Введите email и пароль от 12 символов');
       if(p.endsWith('register')){
         if(await query('SELECT id FROM users WHERE email=?',email))fail(409,'Аккаунт уже существует');
-        const id=randomUUID();try{await run('INSERT INTO users(id,email,password,registered_at) VALUES(?,?,?,?)',id,email,password(pass),now());}catch(e){if(e.code==='ER_DUP_ENTRY'||String(e.message).includes('UNIQUE constraint failed'))fail(409,'Аккаунт уже существует');throw e;}await session(res,id);
+        const role=b.role??'customer';if(!['customer','specialist'].includes(role))fail(400,'Выберите рабочее пространство');
+        const id=randomUUID();try{await run('INSERT INTO users(id,email,password,registered_at,preferred_role) VALUES(?,?,?,?,?)',id,email,password(pass),now(),role);}catch(e){if(e.code==='ER_DUP_ENTRY'||String(e.message).includes('UNIQUE constraint failed'))fail(409,'Аккаунт уже существует');throw e;}await session(res,id);
       }else{
         const u=await query('SELECT * FROM users WHERE email=?',email);
         const valid=matches(pass,u?.password||('0'.repeat(32)+':'+'0'.repeat(128)));
@@ -547,7 +548,8 @@ const app=http.createServer(async(req,res)=>{
       await transaction([['UPDATE users SET password=? WHERE id=?',password(b.next),u.id],['DELETE FROM sessions WHERE user_id=?',u.id],['DELETE FROM account_tokens WHERE owner=? AND kind=?',u.id,'reset']]);
       res.setHeader('Set-Cookie','viewly=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+(secure?'; Secure':''));return json(res,{ok:true});
     }
-    if(m==='GET'&&p==='/api/me'){const u=await user(req);const plan=await entitlement(u.id);return json(res,{...u,usedBytes:await usage(u.id),quotaBytes:plan.storageBytes,plan,isAdmin:await isAdmin(u.id)});}
+    if(m==='GET'&&p==='/api/me'){const u=await user(req);const plan=await entitlement(u.id),pref=await query('SELECT preferred_role FROM users WHERE id=?',u.id);return json(res,{...u,preferred_role:pref?.preferred_role??null,usedBytes:await usage(u.id),quotaBytes:plan.storageBytes,plan,isAdmin:await isAdmin(u.id)});}
+    if(m==='PUT'&&p==='/api/account/workspace'){const u=await user(req);unlock=lock(u.id);const b=await input(req);if(!['customer','specialist'].includes(b.role))fail(400,'Некорректное рабочее пространство');await run('UPDATE users SET preferred_role=? WHERE id=?',b.role,u.id);return json(res,{role:b.role});}
     if(p==='/api/account/notifications'&&['GET','PUT'].includes(m)){
       const u=await user(req);
       if(m==='GET')return json(res,readSettings(await query('SELECT settings FROM notification_prefs WHERE owner=?',u.id)));
