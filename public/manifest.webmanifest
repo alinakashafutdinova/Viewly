@@ -1,12 +1,12 @@
 {
   "id": "/",
-  "name": "Viewly — Creative workspace",
-  "short_name": "Viewly",
+  "name": "Talown — Bring your skills to life",
+  "short_name": "Talown",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f6f5f8",
-  "theme_color": "#282139",
+  "background_color": "#F6F5F0",
+  "theme_color": "#191B21",
   "icons": [
     {
       "src": "/app-icon.svg",

@@ -3,7 +3,7 @@ export {languages,isLanguage,normalizeLanguage};
 // Explicit dictionary for interface copy only. Never apply to user-supplied content.
 export const messages={
   "К содержанию": "Skip to content",
-  "Viewly, главная": "Viewly home",
+  "Talown, главная": "Talown home",
   "Навигация по главной": "Main navigation",
   "Возможности": "Features",
   "Как работает": "How it works",
@@ -34,7 +34,7 @@ export const messages={
   "Портфолио, клиенты, согласование работ и финансы — в одном пространстве. Показывайте результат профессионально, сохраняя контроль над исходниками.": "Portfolio, clients, approvals and finances in one workspace. Present your work professionally while retaining control of your original files.",
   "✓ Без банковской карты": "✓ No credit card required",
   "✓ Free без срока действия": "✓ Free plan never expires",
-  "Демонстрационный интерфейс Viewly": "Viewly workspace illustration",
+  "Демонстрационный интерфейс Talown": "Talown workspace illustration",
   "ПРОСТРАНСТВО": "WORKSPACE",
   "▦ Проекты": "▦ Projects",
   "◇ Портфолио": "◇ Portfolio",
@@ -94,7 +94,7 @@ export const messages={
   "Ваши исходники.": "Your original files.",
   "Ваше решение.": "Your decision.",
   "Показывайте защищённые превью, задавайте срок ссылки и пароль. Открывайте оригиналы только тогда, когда готовы их передать.": "Share protected previews, set link expiration and a password. Release originals only when you are ready.",
-  "Водяные знаки снижают риск копирования, но не исключают скриншоты. Viewly не заменяет договор или платёжные гарантии.": "Watermarks reduce copying risks but cannot prevent screenshots. Viewly is not a substitute for contracts or payment guarantees.",
+  "Водяные знаки снижают риск копирования, но не исключают скриншоты. Talown не заменяет договор или платёжные гарантии.": "Watermarks reduce copying risks but cannot prevent screenshots. Talown is not a substitute for contracts or payment guarantees.",
   "Приватное хранилище": "Private storage",
   "Оригиналы не выдаются без разрешения": "Originals are not served without permission",
   "Временная ссылка": "Temporary link",
@@ -123,7 +123,7 @@ export const messages={
   "ВАШЕ СЛЕДУЮЩЕЕ НАЧАЛО": "YOUR NEXT CHAPTER",
   "Больше творчества.": "More creativity.",
   "Меньше рутины.": "Less admin.",
-  "Создайте своё пространство в Viewly.": "Create your own workspace in Viewly.",
+  "Создайте своё пространство в Talown.": "Create your own workspace in Talown.",
   "Создать аккаунт ↗": "Create an account ↗",
   "Творчество": "Creative work",
   "без лишних": "without the",
@@ -150,7 +150,7 @@ export const messages={
   "в месяц": "per month",
   "Портфолио, CRM и согласование": "Portfolio, CRM and approvals",
   "Тарифы временно недоступны.": "Plans are temporarily unavailable.",
-  "VIEWLY / ПРИВАТНЫЙ ПРОСМОТР": "VIEWLY / PRIVATE REVIEW",
+  "TALOWN / ПРИВАТНЫЙ ПРОСМОТР": "TALOWN / PRIVATE REVIEW",
   "Актуальные работы": "Current files",
   "Открытые замечания": "Open comments",
   "Как согласовать работу": "How to review your work",
@@ -217,8 +217,8 @@ export const messages={
   "Пароли не совпадают": "Passwords do not match",
   "Наверх ↑": "Back to top ↑",
   "Водяные знаки не исключают скриншоты.": "Watermarks cannot prevent screenshots.",
-  "Viewly — пространство для творческого бизнеса": "Viewly — workspace for creative businesses",
-  "Viewly — рабочее пространство фрилансеров: портфолио, CRM, согласование работ и финансовый учёт.": "Viewly — portfolio, CRM, work approvals and financial tracking for independent professionals.",
+  "Talown — пространство для творческого бизнеса": "Talown — workspace for creative businesses",
+  "Talown — рабочее пространство фрилансеров: портфолио, CRM, согласование работ и финансовый учёт.": "Talown — portfolio, CRM, work approvals and financial tracking for independent professionals.",
   "Неверный email или пароль": "Incorrect email or password",
   "Войдите в аккаунт": "Sign in to your account",
   "Аккаунт уже существует": "An account already exists",
@@ -372,7 +372,7 @@ Object.assign(messages,{
   "ПОРТФОЛИО / SELECTED WORK": "PORTFOLIO / SELECTED WORK",
   "Обсудить проект ↗": "Discuss a project ↗",
   "Предпросмотр сохранённого черновика · не опубликовано автоматически": "Saved draft preview · not published automatically",
-  "Создано на Viewly": "Made with Viewly",
+  "Создано на Talown": "Made with Talown",
   "Отправка…": "Sending…",
   "Не удалось отправить заявку": "Could not send your enquiry",
   "Заявка отправлена. Владелец сайта сможет связаться с вами.": "Enquiry sent. The site owner can contact you.",
@@ -713,22 +713,22 @@ Object.assign(messages,{
   "Согласуйте объём работ, сроки, бюджет и условия передачи исходников до начала выполнения.": "Agree on scope, deadlines, budget and original-file delivery terms before starting work.",
   "Отзывы должны описывать реальный завершённый заказ. Запрещены накрутка, шантаж и оскорбления.": "Reviews must describe a genuine completed order. Manipulation, blackmail and abuse are prohibited.",
   "При нарушениях администрация может ограничить доступ после рассмотрения обращения. Обжалование — через контакты оператора.": "The administration may restrict access after reviewing a report. Appeals can be submitted through the operator's contact channels.",
-  "Viewly пока не проводит платежи и не гарантирует оплату. Бюджет является предложением, а не защищённым депозитом.": "Viewly does not process or guarantee payments yet. The budget is an offer, not an escrow deposit.",
+  "Talown пока не проводит платежи и не гарантирует оплату. Бюджет является предложением, а не защищённым депозитом.": "Talown does not process or guarantee payments yet. The budget is an offer, not an escrow deposit.",
   "Логотип": "Logo",
   "Брендинг": "Branding",
   "Сайт": "Website",
   "В работе": "In progress"
 });
 Object.assign(messages,{
-  "Приложения Viewly": "Viewly apps",
-  "Предварительные сборки для тестирования. Нужен работающий сервер Viewly. Публичный релиз пока не выпущен.": "Preview builds for testing. A running Viewly server is required. No public release yet.",
+  "Приложения Talown": "Talown apps",
+  "Предварительные сборки для тестирования. Нужен работающий сервер Talown. Публичный релиз пока не выпущен.": "Preview builds for testing. A running Talown server is required. No public release yet.",
   "Открыть тестовые сборки на GitHub ↗": "Open test builds on GitHub ↗",
   "Файлы без подписи издателя. Не отключайте системные проверки безопасности. Сборки доступны только после успешного выполнения workflow.": "Files are unsigned. Do not disable system security checks. Builds are available only after the workflow succeeds."
 });
 Object.assign(messages,{'Открыть мобильные сборки ↗':'Open mobile builds ↗','Перейти на биржу?':'Go to marketplace?'});
 Object.assign(messages,{
   "Найдите свой ритм.": "Find your rhythm.",
-  "Посмотрите, как Viewly помогает на каждом этапе работы.": "Explore how Viewly helps at every stage.",
+  "Посмотрите, как Talown помогает на каждом этапе работы.": "Explore how Talown helps at every stage.",
   "Демонстрация возможностей": "Product demo",
   "Найти заказ": "Find work",
   "Биржа и специалисты": "Marketplace and specialists",
@@ -814,10 +814,10 @@ Object.assign(messages,{
   "Найдите талант.": "Find talent.",
   "Создайте своё.": "Create your own.",
   "Растите вместе.": "Grow together.",
-  "Viewly объединяет биржу творческих специалистов, портфолио и защищённое согласование работ. Найдите исполнителя или развивайте собственное дело.": "Viewly combines a creative marketplace, portfolios and protected work reviews. Find a specialist or grow your own business.",
+  "Talown объединяет биржу творческих специалистов, портфолио и защищённое согласование работ. Найдите исполнителя или развивайте собственное дело.": "Talown combines a creative marketplace, portfolios and protected work reviews. Find a specialist or grow your own business.",
   "Я заказчик": "I'm a customer",
   "Я исполнитель": "I'm a specialist",
-  "Как вы планируете пользоваться Viewly?": "How will you use Viewly?",
+  "Как вы планируете пользоваться Talown?": "How will you use Talown?",
   "Режим работы": "Workspace mode",
   "Заказчик": "Customer",
   "Исполнитель": "Specialist",
@@ -1115,7 +1115,7 @@ Object.assign(messages,{
   "Выберите конкретную услугу.": "Choose a specific service.",
   "Задача": "Task",
   "Ответьте на несколько вопросов. Если пока не знаете ответ, оставьте поле пустым.": "Answer a few questions. Leave anything you don't know blank.",
-  "Бюджет — ориентир для обсуждения. Оплата пока проходит вне Viewly.": "The budget is a starting point for discussion. Payments are currently outside Viewly.",
+  "Бюджет — ориентир для обсуждения. Оплата пока проходит вне Talown.": "The budget is a starting point for discussion. Payments are currently outside Talown.",
   "Назад": "Back",
   "Продолжить": "Continue",
   "Какая услуга нужна?": "Which service do you need?",
@@ -1268,7 +1268,7 @@ Object.assign(messages,{
   "Перейти к согласованию": "Review work",
   "Доступ через ваш заказ": "Access through your order",
   "← К заказу": "← Back to order",
-  "Заказ Viewly": "Viewly order",
+  "Заказ Talown": "Talown order",
   "Сначала создайте рабочий проект": "Create a workspace first"
 });
 Object.assign(messages,{'Работы доступны для согласования':'Work ready for review'});
@@ -1319,6 +1319,17 @@ Object.assign(messages,{
   "Расскажите о своём предложении": "Describe your proposal",
   "Опишите опыт сотрудничества": "Describe your experience",
   "Отзыв о сотрудничестве": "Review your collaboration"
+});
+Object.assign(messages,{
+  "Talown — дай своим навыкам жизнь": "Talown — bring your skills to life",
+  "Talown — площадка услуг и рабочее пространство для независимых специалистов: заказы, портфолио, CRM и защищённое согласование.": "Talown — a talent marketplace and workspace for independent professionals: orders, portfolios, CRM and protected reviews.",
+  "Вселенная профессиональных возможностей": "A universe of professional possibilities",
+  "Дай своим": "Bring your",
+  "навыкам": "skills to",
+  "жизнь": "life",
+  "Найдите специалиста для своей идеи или превратите талант в собственное дело. Заказы, портфолио и рабочие инструменты — в одном пространстве.": "Find the right specialist for your idea or turn your talent into your own business. Orders, portfolios and work tools in one place.",
+  "Талант становится твоим делом.": "Make your talent your business.",
+  "Talent — талант. Own — своё. Talown соединяет людей, которые создают, и тех, кому нужен результат.": "Talent + own. Talown connects the people who create with those who need results."
 });
 export const translate=(value,lang='ru')=>{
   if(lang==='ru'||typeof value!=='string')return value;

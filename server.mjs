@@ -922,5 +922,5 @@ const app=http.createServer(async(req,res)=>{
 });
 app.requestTimeout=90000;
 app.headersTimeout=15000;
-app.listen(Number(process.env.PORT||3000),process.env.HOST||'127.0.0.1',()=>console.log('Viewly started'));
+app.listen(Number(process.env.PORT||3000),process.env.HOST||'127.0.0.1',()=>console.log('Talown started'));
 for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>app.close(async()=>{await close();process.exit(0);}));

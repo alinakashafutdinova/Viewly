@@ -128,3 +128,51 @@ body .order-detail-more button{min-height:44px;margin:6px 6px 0 0}
 
 /* Keyboard-accessible icon targets and readable workspace controls. */
 body .specialist-fav:focus-visible,body .workspace-nav button:focus-visible{outline-offset:1px}body .workspace-nav button.nav-current .nav-icon{stroke-width:2.1}body .status[data-status=active]{border:1px solid transparent}body #marketDetailDialog .dialog-heading{margin-bottom:20px}body .order-person-row>button{border-radius:var(--control-radius)}
+
+/* TALOWN / 01 — Talent + Own. Brand surface, not user portfolio themes. */
+:root{--brand-ink:#191B21;--brand-paper:#F6F5F0;--brand-lilac:#A89AD7;--brand-lime:#C6DF5C;--brand-sky:#CDE9EF;--brand-violet:#7047DB}
+body .brand{gap:7px;letter-spacing:-.07em;font-weight:800;line-height:1}
+body .brand .mark{background:var(--brand-ink);color:var(--brand-lilac);width:38px;height:38px;border-radius:11px;margin:0}
+body .brand .mark svg{width:34px;height:34px}
+body .brand-word{display:inline-flex;align-items:baseline;color:var(--ink)}
+body .brand-word>span{font-weight:550;letter-spacing:-.075em}
+body .brand-word>i{font-style:normal;color:var(--accent)}
+body[data-screen=welcome] .landing{max-width:1440px}
+body .landing-hero{position:relative;isolation:isolate;border-radius:32px;background:var(--brand-lilac);color:var(--brand-ink);margin-top:22px;padding:clamp(26px,4vw,60px);gap:clamp(22px,4vw,58px);overflow:hidden}
+body .landing-hero .hero-copy{position:relative;z-index:1;min-width:0}
+body .landing-hero .hero-kicker{background:transparent;color:var(--brand-ink);border-color:#191b2138;max-width:100%;font-size:11px}
+body .landing-hero .live-dot{background:var(--brand-ink)}
+body .landing-hero h1{font-size:clamp(46px,6.2vw,91px);line-height:.96;font-weight:850;letter-spacing:-.075em;color:var(--brand-ink);margin:22px 0}
+body .landing-hero h1 em{color:var(--brand-ink);font-weight:550}
+body .hero-period{color:var(--brand-ink)}
+body .landing-hero .hero-copy p,body .landing-hero .hero-meta{color:var(--brand-ink)}
+body .landing-hero #heroStart{background:var(--brand-ink);color:var(--brand-paper);border-color:var(--brand-ink)}
+body .landing-hero #heroDemo,body .landing-hero .v-hero-choices button{color:var(--brand-ink);background:transparent;border-color:#191b2166}
+body .landing-hero .hero-orbit{opacity:.22;color:var(--brand-ink);z-index:-1}
+body .landing-hero .hero-showcase{color:var(--brand-ink);background:var(--brand-paper);border:1px solid #191b2133;box-shadow:0 12px 30px #191b2114;border-radius:24px}
+body .hero-showcase .brand-spark{color:var(--brand-ink);background:var(--brand-lilac);width:58px;height:58px;border-radius:18px;display:grid;place-items:center;right:-11px;top:-12px;transform:rotate(8deg);z-index:3}
+body .brand-spark svg{width:48px;height:48px}
+body .hero-showcase .showcase-note{background:var(--brand-lime);color:var(--brand-ink)}
+body .hero-showcase .showcase-note small{color:var(--brand-ink)}
+body .brand-origin{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr) 100px;align-items:center;gap:24px;padding:clamp(18px,3vw,34px);margin:16px 0 24px;background:var(--brand-ink);color:var(--brand-paper);border-radius:24px}
+body .brand-origin-word{display:flex;align-items:baseline;gap:10px;font-size:clamp(38px,5vw,76px);font-weight:800;letter-spacing:-.08em;line-height:1}
+body .brand-origin-word span:last-child{color:var(--brand-lime)}
+body .brand-origin-word i{font-style:normal;font-size:.55em;font-weight:400;color:var(--brand-lilac)}
+body .brand-origin h2{color:var(--brand-paper);font-size:clamp(21px,2.4vw,34px);letter-spacing:-.035em;margin:8px 0}
+body .brand-origin .eyebrow{color:var(--brand-lilac)}
+body .brand-origin p{color:#d8d5e0;font-size:14px}
+body .brand-origin-mark{color:var(--brand-lilac);display:block;transform:rotate(-8deg)}
+body .v-path{background:var(--brand-sky);color:var(--brand-ink);border:0;box-shadow:none}
+body .v-path-pro{background:var(--brand-lime)}
+body .v-path p,body .v-path .eyebrow{color:var(--brand-ink)}
+body .v-path .v-path-icon{background:var(--brand-paper);color:var(--brand-ink)}
+body .v-path button:not(.ghost){background:var(--brand-ink);color:var(--brand-paper)}
+body .v-path button.ghost{color:var(--brand-ink);background:transparent;border-color:#191b2155}
+body .landing-section .section-intro h2{font-weight:790;letter-spacing:-.055em}
+body .landing-cta{background:var(--brand-ink);color:var(--brand-paper)}
+body .landing-cta p{color:var(--brand-paper)}
+body .landing-cta button{background:var(--brand-lime);color:var(--brand-ink)}
+body .auth-story{background:var(--brand-ink);color:var(--brand-paper)}
+body .auth-story em,body .auth-story .eyebrow{color:var(--brand-lime)}
+@media(max-width:1050px){body .landing-hero{grid-template-columns:1fr}body .brand-origin{grid-template-columns:minmax(0,.75fr) minmax(0,1fr)}body .brand-origin-mark{display:none}}
+@media(max-width:600px){body .landing-hero{padding:24px 16px;border-radius:22px;margin-top:12px}body .landing-hero h1{font-size:clamp(44px,11vw,70px)}body .brand-origin{grid-template-columns:1fr;gap:10px;border-radius:18px}body .brand-origin-word{font-size:50px}body .hero-showcase .brand-spark{right:-4px;top:-7px;width:44px;height:44px}body .brand-spark svg{width:38px;height:38px}}
