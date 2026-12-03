@@ -127,6 +127,17 @@ try{
  // A shared example between both login accounts, with a genuine marked preview.
  await exampleOrder('paired-workspace',demoCustomer,demoWorker,sample[0],'active');
  const pairedOrder=id('paired-workspace'),pairedProject=id('paired-project'),pairedLead=id('paired-lead'),pairedFile=id('paired-file');
+ // Shared fictional workflow: never overwrite an existing plan or seed a finished order.
+ const paired=await db.query('SELECT status,deadline FROM market_orders WHERE id=?',pairedOrder);
+ if(paired?.status==='active'&&!await db.query('SELECT order_id FROM market_order_plans WHERE order_id=?',pairedOrder)){
+  const stages=[
+   {id:id('plan-brief'),title:'Бриф и концепция · DEMO',description:'Согласовать направление и референсы.',deadline:paired.deadline,status:'approved',tasks:[{id:id('plan-brief-task'),label:'Собрать пожелания заказчика',done:true}],feedback:'DEMO: Направление согласовано.'},
+   {id:id('plan-design'),title:'Визуальная часть · DEMO',description:'Подготовить первые слайды и варианты оформления.',deadline:paired.deadline,status:'review',tasks:[{id:id('plan-design-task'),label:'Подготовить визуальную концепцию',done:true}],feedback:''},
+   {id:id('plan-final'),title:'Финальные материалы · DEMO',description:'Внести согласованные правки и подготовить файлы.',deadline:paired.deadline,status:'pending',tasks:[{id:id('plan-final-task'),label:'Экспорт финальных материалов',done:false}],feedback:''}
+  ];
+  const history=[{id:id('plan-demo-event-1'),event:'approve',title:stages[0].title,comment:stages[0].feedback,role:'customer',created:now-86400000},{id:id('plan-demo-event-2'),event:'submit',title:stages[1].title,comment:'DEMO: Готово к проверке.',role:'specialist',created:now}];
+  await db.run('INSERT INTO market_order_plans(order_id,revision,stages,history) VALUES(?,?,?,?)',pairedOrder,1,JSON.stringify(stages),JSON.stringify(history));
+ }
  if(!await db.query('SELECT order_id FROM market_workspaces WHERE order_id=?',pairedOrder)){
   const dir=path.join(data,pairedFile),python=process.env.PYTHON||path.join(root,'.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python');
   execFileSync(python,[path.join(root,'scripts','demo-art.py'),'0','1',path.join(dir,'original')]);
