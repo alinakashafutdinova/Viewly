@@ -358,3 +358,9 @@ body .tal-plan .actions{flex-wrap:wrap}
 @media(max-width:540px){body .tal-plan-card .actions>button{flex:1 1 100%;min-height:44px}}
 
 body .tal-live-status{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}body .tal-live-status::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}body .tal-live-status[data-state=connected]::before{background:#75a337}body .tal-live-status[data-state=connecting]::before{background:var(--brand-lilac)}
+
+/* TALOWN / 07 — Messenger */
+body .tal-chat-tools{display:flex;gap:8px;align-items:center;padding:8px 0}body .tal-chat-tools input{flex:1;min-width:0}body .tal-chat-tools button{min-height:40px}
+body .tal-chat-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(75px,1fr));gap:7px;max-height:200px;overflow:auto;padding:8px;background:var(--soft);border-radius:12px}body .tal-chat-gallery img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}
+body .tal-chat-reply{display:flex;justify-content:space-between;align-items:center;gap:8px;border-inline-start:3px solid var(--brand-lilac);background:var(--soft);padding:10px;border-radius:10px}body .tal-chat-reply>div{min-width:0}body .tal-chat-reply p{margin:4px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+body .chat-bubble .tal-chat-quote{border-inline-start:3px solid var(--brand-lilac);padding:7px;background:#88888818;border-radius:6px;margin-bottom:8px;font-size:12px;overflow-wrap:anywhere}body .chat-bubble .tal-chat-deleted{font-style:italic;opacity:.7}body .chat-bubble-meta{flex-wrap:wrap;gap:7px}body .chat-bubble-meta button{font-size:11px;min-height:30px}
