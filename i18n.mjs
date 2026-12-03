@@ -1306,6 +1306,20 @@ Object.assign(messages,{
   "Аккаунт разблокирован": "Account unblocked"
 });
 Object.assign(messages,{'Обратиться в поддержку':'Contact support'});
+Object.assign(messages,{
+  "Срок выполнения": "Deadline",
+  "Описание задачи": "Task description",
+  "Референс к заказу": "Order reference",
+  "Участники заказа": "Order participants",
+  "Назначен исполнитель": "Specialist assigned",
+  "Дополнительные действия": "More actions",
+  "Пока нет откликов. Они появятся здесь.": "No offers yet. They will appear here.",
+  "Предложение исполнителя": "Specialist proposal",
+  "Предложите свою помощь": "Offer your services",
+  "Расскажите о своём предложении": "Describe your proposal",
+  "Опишите опыт сотрудничества": "Describe your experience",
+  "Отзыв о сотрудничестве": "Review your collaboration"
+});
 export const translate=(value,lang='ru')=>{
   if(lang==='ru'||typeof value!=='string')return value;
   const dict=Object.hasOwn(dictionaries,lang)?dictionaries[lang]:null;return dict&&Object.hasOwn(dict,value)?dict[value]:Object.hasOwn(messages,value)?messages[value]:value;
