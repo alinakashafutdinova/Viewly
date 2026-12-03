@@ -686,6 +686,49 @@ async function openLinkedProject(id){
  if(workMode==='customer')setWorkMode('specialist');
  expanded.add(id);await dashboard();$('#search').value='';setFilter('all');const node=$('#projects [data-project-id="'+id+'"]');node?.scrollIntoView({block:'start'});node?.querySelector('summary')?.focus();
 }
+
+const planStates={pending:'В работе',review:'На проверке',changes:'Нужны правки',approved:'Согласован'};
+const planEvents={create:'Добавлен этап',edit:'Изменён этап',delete:'Удалён этап',check:'Обновлён чек-лист',submit:'Отправлен на проверку',approve:'Этап согласован',changes:'Запрошены правки'};
+async function orderPlanPanel(r){
+ const root=el('section',undefined,'order-detail-section tal-plan'),url='/api/market/orders/'+r.id+'/plan',worker=r.assigned,active=r.status==='active';
+ let plan=await api(url),busy=false,editing=null;
+ const head=el('div',undefined,'tal-plan-head'),title=el('div'),count=el('strong'),bar=el('progress'),list=el('div',undefined,'tal-plan-list'),form=el('form',undefined,'tal-plan-editor'),error=el('p',undefined,'error'),history=el('details',undefined,'tal-plan-history'),historyList=el('div');
+ error.setAttribute('role','alert');title.append(el('span','TALOWN / WORKFLOW','eyebrow'),el('h3',t('План работы')));head.append(title,count);bar.max=100;bar.setAttribute('aria-label',t('Согласовано этапов'));history.append(el('summary',t('История изменений')),historyList);
+ const add=button(t('＋ Добавить этап'),()=>edit(null),'project-primary');
+ function field(label,tag,name,max){const lab=el('label',t(label)),input=el(tag);input.name=name;if(max)input.maxLength=max;lab.append(input);form.append(lab);return input;}
+ const formTitle=el('h4');form.append(formTitle);
+ const name=field('Название этапа','input','title',100);name.required=true;
+ const description=field('Описание результата','textarea','description',600);description.rows=3;
+ const deadline=field('Срок этапа','input','deadline');deadline.type='date';deadline.required=true;deadline.max=r.deadline;deadline.min='1900-01-01';
+ const tasks=field('Чек-лист (одна задача на строку, до 8)','textarea','tasks',968);tasks.rows=4;
+ const actions=el('div',undefined,'actions'),save=el('button',t('Сохранить этап')),cancel=button(t('Отмена'),()=>{form.hidden=true;editing=null;});save.type='submit';actions.append(save,cancel);form.append(actions);form.hidden=true;
+ function edit(stage){editing=stage?.id||null;formTitle.textContent=t(stage?'Редактировать этап':'Новый этап');name.value=stage?.title||'';description.value=stage?.description||'';deadline.value=stage?.deadline||r.deadline;tasks.value=(stage?.tasks||[]).map(x=>x.label).join('\n');form.hidden=false;name.focus();}
+ async function mutate(payload){if(busy)return false;busy=true;root.setAttribute('aria-busy','true');error.textContent='';try{plan=await api(url,'POST',{...payload,revision:plan.revision});draw();return true;}catch(e){error.textContent=e.message;try{plan=await api(url);draw();}catch{}return false;}finally{busy=false;root.removeAttribute('aria-busy');}}
+ form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{if(await mutate({action:editing?'edit':'create',stage_id:editing,title:name.value,description:description.value,deadline:deadline.value,tasks:tasks.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)})){form.hidden=true;editing=null;}}finally{save.disabled=false;}};
+ function draw(){
+  const approved=plan.stages.filter(x=>x.status==='approved').length;count.textContent=approved+' / '+plan.stages.length;bar.value=plan.stages.length?Math.round(approved/plan.stages.length*100):0;
+  add.disabled=plan.stages.length>=12;list.replaceChildren();if(!plan.stages.length)list.append(el('p',t(worker?'Разбейте заказ на понятные этапы, чтобы согласовывать результат постепенно.':'Исполнитель может составить план работы и отправлять этапы на согласование.'),'crm-note'));
+  for(const [i,s] of plan.stages.entries()){
+   const card=el('article',undefined,'tal-plan-card'),heading=el('div',undefined,'tal-plan-card-head'),number=el('span',String(i+1).padStart(2,'0'),'tal-plan-number'),info=el('div'),status=el('span',t(planStates[s.status]),'tal-plan-status');status.dataset.state=s.status;
+   info.append(el('h4',s.title),el('small',t('До')+' '+s.deadline));heading.append(number,info,status);card.append(heading);
+   if(active&&s.status!=='approved'&&s.deadline<localDay())card.append(el('small',t('Срок этапа прошёл'),'tal-plan-overdue'));
+   if(s.description)card.append(el('p',s.description,'market-description'));
+   if(s.feedback)card.append(el('p',t('Комментарий заказчика')+': '+s.feedback,'tal-plan-feedback'));
+   const editable=active&&worker&&['pending','changes'].includes(s.status);
+   if(s.tasks.length){const checks=el('div',undefined,'tal-plan-checks');for(const task of s.tasks){const label=el('label',undefined,'tal-plan-check'),check=el('input');check.type='checkbox';check.checked=task.done;check.disabled=!editable;check.onchange=async()=>{const value=check.checked;check.disabled=true;if(!await mutate({action:'check',stage_id:s.id,task_id:task.id,done:value})){check.checked=task.done;check.disabled=!editable;}};label.append(check,el('span',task.label));checks.append(label);}card.append(checks);}
+   const buttons=el('div',undefined,'actions');
+   if(editable){buttons.append(button(t('Изменить'),()=>edit(s)));if(s.status==='pending')buttons.append(button(t('Удалить'),async()=>{if(await ask(t('Удалить этап?'),t('Этап и его чек-лист будут удалены. Запись об изменении сохранится.')))await mutate({action:'delete',stage_id:s.id});},'ghost danger'));const submit=button(t('Отправить на проверку'),()=>mutate({action:'submit',stage_id:s.id}),'project-primary');submit.disabled=s.tasks.some(x=>!x.done);buttons.append(submit);}
+   if(active&&!worker&&s.status==='review'){
+    const review=el('div',undefined,'tal-plan-review'),label=el('label',t('Комментарий к этапу')),comment=el('textarea');comment.rows=3;comment.maxLength=600;label.append(comment);review.append(label);
+    buttons.append(button(t('Согласовать этап'),async()=>{if(await ask(t('Согласовать этап?'),t('Этап будет отмечен как согласованный. Это не подтверждает оплату.')))await mutate({action:'approve',stage_id:s.id,comment:comment.value});},'project-primary'),button(t('Запросить правки'),async()=>{if(!comment.value.trim()){error.textContent=t('Укажите, какие правки нужны');comment.focus();return;}await mutate({action:'changes',stage_id:s.id,comment:comment.value});}));card.append(review);
+   }
+   if(buttons.children.length)card.append(buttons);list.append(card);
+  }
+  historyList.replaceChildren();for(const e of [...plan.history].reverse()){const row=el('div',undefined,'tal-plan-history-row');row.append(el('strong',t(planEvents[e.event]||e.event)+' · '+e.title),el('small',t(e.role==='specialist'?'Исполнитель':'Заказчик')+' · '+new Date(e.created).toLocaleString(locale)));if(e.comment)row.append(el('p',e.comment));historyList.append(row);}if(!plan.history.length)historyList.append(el('p',t('Изменений пока нет.')));
+ }
+ root.append(head,bar,list);if(worker&&active)root.append(add,form);root.append(error,history);draw();return root;
+}
+
 function orderWorkspacePanel(r){
  const root=el('section',undefined,'order-workspace-panel');root.append(el('h3',t('Рабочее пространство')));
  const w=r.workspace||{};
@@ -785,7 +828,7 @@ try{await refreshPackageChoices();}catch(e){packageHint.textContent=e.message;}
 packageSelect.onchange=()=>{packagePreview.replaceChildren();const item=catalog.find(x=>x.id===packageSelect.value);if(!item)return;price.value=String(item.price/100);const end=new Date();end.setDate(end.getDate()+item.days);date.value=localDay(end);packagePreview.append(packageCard(item));if(!a.value.trim())a.value=item.description||item.title;previewTerms();};
 const managePackages=button(t('Управлять прайс-листом ↗'),async()=>{await openPackages();if($('#marketPackagesDialog').open)$('#marketPackagesDialog').addEventListener('close',()=>{if(form.isConnected)refreshPackageChoices().catch(e=>{packageHint.textContent=e.message;});},{once:true});},'text-btn');
 form.append(el('h3',t('Предложите свою помощь')),packageLabel,packageHint,managePackages,packagePreview,fields,msgLabel,templateBox,el('small',t('Цена и срок могут отличаться от базового прайса. Проверьте условия перед отправкой.'),'crm-note'),summary,b);form.onsubmit=async e=>{e.preventDefault();b.disabled=true;try{const amount=minor(price.value);if(amount<=0)throw Error(t('Укажите цену больше нуля'));await action('offer',{message:a.value,price:amount,deadline:date.value,package_id:packageSelect.value||null});}catch(e){$('#marketDetailError').textContent=e.message;}finally{b.disabled=false;}};n.append(form);}else if(r.offered&&!r.mine&&r.status==='open'){const sent=el('section',undefined,'order-detail-section');sent.append(el('h3',t('Ваш отклик отправлен')));if(r.my_offer){if(r.my_offer.price!=null&&r.my_offer.deadline){const terms=el('div',undefined,'offer-terms');terms.append(el('strong',money(r.my_offer.price,r.currency)),el('span',t('До')+' '+r.my_offer.deadline));sent.append(terms);}if(r.my_offer.package)sent.append(offerPackageCard(r.my_offer.package));sent.append(el('p',r.my_offer.message,'market-description'));}sent.append(button(t('Переписка с заказчиком'),()=>openMarketChat(id,r.viewer_id)));n.append(sent);}
- if(['active','completed'].includes(r.status)&&(r.mine||r.assigned)){const chosen=r.mine?r.offers.find(x=>x.worker===r.worker):r.my_offer;if(chosen?.package){const terms=el('section',undefined,'order-detail-section');terms.append(el('h3',t('Согласованный пакет услуг')),offerPackageCard(chosen.package));n.append(terms);}n.append(orderWorkspacePanel(r));}
+ if(['active','completed'].includes(r.status)&&(r.mine||r.assigned)){const chosen=r.mine?r.offers.find(x=>x.worker===r.worker):r.my_offer;if(chosen?.package){const terms=el('section',undefined,'order-detail-section');terms.append(el('h3',t('Согласованный пакет услуг')),offerPackageCard(chosen.package));n.append(terms);}n.append(orderWorkspacePanel(r));try{n.append(await orderPlanPanel(r));}catch(e){n.append(el('p',e.message,'error'));}}
  if(r.status==='active'&&r.mine)n.append(button(t('Завершить заказ'),async()=>{if(await ask('Завершить заказ?','Подтвердите, что работа завершена. Это не подтверждение оплаты.'))await action('complete',{});},'project-primary'));
  if(r.status==='completed'&&(r.mine||r.assigned)&&!r.reviewed){const f=el('form'),rating=el('select'),message=el('textarea'),b=el('button',t('Оставить отзыв'));for(let i=5;i>=1;i--){const o=el('option',i+' / 5');o.value=i;rating.append(o);}message.required=true;message.maxLength=2000;message.placeholder=t('Опишите опыт сотрудничества');rating.setAttribute('aria-label',t('Оценка'));message.setAttribute('aria-label',t('Отзыв'));f.className='order-detail-section';f.append(el('h3',t('Отзыв о сотрудничестве')),rating,message,b);f.onsubmit=async e=>{e.preventDefault();b.disabled=true;try{await action('review',{rating:Number(rating.value),message:message.value});}catch(e){$('#marketDetailError').textContent=e.message;}finally{b.disabled=false;}};n.append(f);}
  if(secondary.children.length>1)n.append(secondary);
