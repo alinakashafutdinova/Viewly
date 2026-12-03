@@ -8,7 +8,7 @@ dark,accent,paper=pal[(i+v)%5]
 im=Image.new("RGB",(960,640),paper);draw=ImageDraw.Draw(im)
 font=lambda size: ImageFont.load_default(size=size)
 draw.rounded_rectangle((24,24,936,616),radius=28,fill=dark)
-draw.text((58,54),"VIEWLY / DEMO",font=font(22),fill=accent)
+draw.text((58,54),"TALOWN / DEMO",font=font(22),fill=accent)
 draw.text((900,54),f"{i+1:02d}.{v+1}",font=font(20),fill=accent,anchor="ra")
 mode=(i+v)%5
 if mode==0:

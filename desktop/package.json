@@ -1,10 +1,10 @@
 {
   "name": "viewly-desktop",
-  "productName": "Viewly",
+  "productName": "Talown",
   "version": "0.8.6",
-  "description": "Viewly creative workspace desktop client",
+  "description": "Talown creative workspace desktop client",
   "author": {
-    "name": "Viewly",
+    "name": "Talown",
     "email": "dev@viewly.invalid"
   },
   "private": true,
@@ -23,7 +23,7 @@
   },
   "build": {
     "appId": "app.viewly.desktop",
-    "productName": "Viewly",
+    "productName": "Talown",
     "asar": true,
     "directories": {
       "output": "dist",
@@ -63,7 +63,7 @@
       ],
       "category": "Office",
       "icon": "build/icon.png",
-      "maintainer": "Viewly <dev@viewly.invalid>"
+      "maintainer": "Talown <dev@viewly.invalid>"
     },
     "extraResources": [
       {

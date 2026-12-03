@@ -23,7 +23,7 @@ quality = settings.get("quality", "standard")
 max_px, jpeg_quality = {"compact": (1000, 62), "standard": (1400, 76), "detail": (1800, 87)}[quality]
 opacity = {"soft": 120, "standard": 160, "strong": 205}[settings.get("opacity", "standard")]
 custom = settings.get("label", "")[:60]
-label = "VIEWLY / " + reference + (" / " + custom if custom else "")
+label = "TALOWN / " + reference + (" / " + custom if custom else "")
 font_paths = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf", "/Library/Fonts/Arial.ttf"]
 
 def get_font(size):
@@ -44,7 +44,7 @@ def save(im, number):
     draw = ImageDraw.Draw(overlay)
     size = max(11, min(32, w // 24))
     font = get_font(size)
-    actual_label = label if any(Path(p).exists() for p in font_paths) or label.isascii() else "VIEWLY / " + reference
+    actual_label = label if any(Path(p).exists() for p in font_paths) or label.isascii() else "TALOWN / " + reference
     width = max(size * 12, int(draw.textlength(actual_label, font=font)) + size * 3)
     for y in range(0, side, max(40, size * 4)):
         for x in range(-width, side, width):
@@ -54,7 +54,7 @@ def save(im, number):
     base.alpha_composite(overlay.crop((x,y,x+w,y+h)))
     stamp = ImageDraw.Draw(base)
     center_font = get_font(max(8,min(size,w//16,h//4)))
-    stamp.text((w//2,h//2), "VIEWLY", font=center_font, anchor="mm", fill=(255,255,255,180), stroke_width=1, stroke_fill=(25,20,40,180))
+    stamp.text((w//2,h//2), "TALOWN", font=center_font, anchor="mm", fill=(255,255,255,180), stroke_width=1, stroke_fill=(25,20,40,180))
     base.convert("RGB").save(directory / f"{number}.jpg", quality=jpeg_quality, optimize=True)
 
 def pdf(file):

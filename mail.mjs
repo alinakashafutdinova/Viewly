@@ -15,15 +15,15 @@ export function createMailer(data,env=process.env){
   return {enabled:mode!=='off',async send(email,kind,token,lang='ru'){
     if(mode==='off'||!validMailbox(email))throw Error('Mail unavailable');
     const link=origin.origin+'/?lang='+normalizeLanguage(lang)+'#'+kind+'='+token;
-    const subject=kind==='verify'?'Confirm your Viewly email':'Reset your Viewly password';
+    const subject=kind==='verify'?'Confirm your Talown email':'Reset your Talown password';
     const message=lang!=='ru'?(kind==='verify'?'Verify your email address. This link expires in 24 hours.':'Choose a new password. This link expires in 30 minutes.'):kind==='verify'?'Подтвердите электронную почту. Ссылка действует 24 часа.':'Установите новый пароль. Ссылка действует 30 минут.';
-    const body=message+'\n\n'+link+'\n\n'+(lang!=='ru'?'If you did not request this, ignore this email.':'Если вы не отправляли запрос, проигнорируйте это письмо.')+'\nViewly';
+    const body=message+'\n\n'+link+'\n\n'+(lang!=='ru'?'If you did not request this, ignore this email.':'Если вы не отправляли запрос, проигнорируйте это письмо.')+'\nTalown';
     if(mode==='spool'){
       const dir=path.join(data,'mail-outbox');await mkdir(dir,{recursive:true,mode:0o700});
       await writeFile(path.join(dir,randomUUID()+'.json'),JSON.stringify({to:email,kind,subject,link,body},null,2),{mode:0o600,flag:'wx'});return;
     }
     const encoded=Buffer.from(body).toString('base64').match(/.{1,76}/g).join('\r\n');
-    const raw=['From: Viewly <'+from+'>','To: '+email,'Subject: '+subject,'Date: '+new Date().toUTCString(),'Message-ID: <'+randomUUID()+'@'+from.split('@')[1]+'>','MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',encoded,''].join('\r\n');
+    const raw=['From: Talown <'+from+'>','To: '+email,'Subject: '+subject,'Date: '+new Date().toUTCString(),'Message-ID: <'+randomUUID()+'@'+from.split('@')[1]+'>','MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',encoded,''].join('\r\n');
     await new Promise((resolve,reject)=>{
       const child=spawn(command,['-i','-t'],{stdio:['pipe','ignore','ignore']});
       const timer=setTimeout(()=>{child.kill('SIGKILL');reject(Error('Mail timeout'));},10000);

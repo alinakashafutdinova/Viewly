@@ -19,7 +19,7 @@ targets:
     info:
       path: Generated/Info.plist
       properties:
-        CFBundleDisplayName: Viewly
+        CFBundleDisplayName: Talown
         UILaunchScreen: {}
         ViewlyOrigin: "$(VIEWLY_ORIGIN)"
         WKAppBoundDomains: ["$(VIEWLY_HOST)"]

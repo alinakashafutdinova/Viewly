@@ -26,7 +26,7 @@ async function update(u){
  const chat=String(m.chat.id);if(!/^\d{1,20}$/.test(chat))return;
  if(m.text.trim()==='/stop'){await db.run('DELETE FROM telegram_links WHERE chat_id=?',chat);await send(chat,'Уведомления отключены / Notifications disabled.');return;}
  const start=/^\/start ([A-Za-z0-9_-]{43})$/.exec(m.text.trim());
- if(!start){if(m.text.trim()==='/start')await send(chat,'Откройте настройки аккаунта Viewly и создайте ссылку подключения. / Open your Viewly account settings to connect.');return;}
+ if(!start){if(m.text.trim()==='/start')await send(chat,'Откройте настройки аккаунта Talown и создайте ссылку подключения. / Open your Talown account settings to connect.');return;}
  const digest=hash(start[1]),pair=await db.query('SELECT owner,lang FROM telegram_pairs WHERE digest=? AND expires>?',digest,Date.now());
  if(!pair){await send(chat,'Ссылка устарела. / Link expired.');return;}
  if(await db.query('SELECT owner FROM telegram_links WHERE chat_id=? OR owner=?',chat,pair.owner)){await send(chat,'Сначала отключите прежнюю привязку. / Disconnect the existing link first.');return;}
@@ -35,7 +35,7 @@ async function update(u){
  ['DELETE FROM telegram_pairs WHERE digest=?',digest]
  ]);}catch{await send(chat,'Не удалось подключить. / Could not connect.');return;}
  const linked=await db.query('SELECT owner FROM telegram_links WHERE chat_id=?',chat);
- await send(chat,linked?.owner===pair.owner?'Viewly подключён. / Viewly connected. /stop — отключить.':'Ссылка недоступна. / Link unavailable.');
+ await send(chat,linked?.owner===pair.owner?'Talown подключён. / Talown connected. /stop — отключить.':'Ссылка недоступна. / Link unavailable.');
 }
 async function deliver(){
  const cutoff=Date.now()-48*3600000;
@@ -51,7 +51,7 @@ async function deliver(){
   if(!allowTelegram(prefs,n.kind)||['match','digest'].includes(n.kind)&&Number(n.created)<Number(row?.since_at||0)){await mark();continue;}
   if(['match','deadline'].includes(n.kind)){const order=await db.query('SELECT o.status,o.owner,o.worker FROM market_orders o WHERE o.id=? AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=o.owner OR b.owner=o.worker)',n.ref);
     if(!order||n.kind==='match'&&order.status!=='open'||n.kind==='deadline'&&(order.status!=='active'||![order.owner,order.worker].includes(n.owner))){await mark();continue;}}
-  try{const label=(labels[n.kind]||['Новое событие','New activity'])[link.lang==='ru'?0:1];await send(link.chat_id,'Viewly · '+label+(n.kind==='digest'?': '+Number(n.quantity):'')+'\n'+origin.origin+'/?lang='+normalizeLanguage(link.lang));await mark();}
+  try{const label=(labels[n.kind]||['Новое событие','New activity'])[link.lang==='ru'?0:1];await send(link.chat_id,'Talown · '+label+(n.kind==='digest'?': '+Number(n.quantity):'')+'\n'+origin.origin+'/?lang='+normalizeLanguage(link.lang));await mark();}
   catch(e){if(e.code===403){await db.run('DELETE FROM telegram_links WHERE owner=? AND chat_id=? AND created=?',n.owner,n.chat_id,n.linked_at);continue;}if(e.retry)await delay(e.retry*1000);break;}
   await delay(100);
  }
@@ -59,6 +59,6 @@ async function deliver(){
 
 try{
  const me=await tg('getMe',{});if(me.username?.toLowerCase()!==username.toLowerCase())throw Error('Bot username does not match token');
- console.log('Viewly Telegram worker started');
+ console.log('Talown Telegram worker started');
  while(running){try{const updates=await tg('getUpdates',{offset,timeout:10,allowed_updates:['message']},15000);for(const u of updates){try{await update(u);}catch{console.error('Telegram update processing failed');}offset=u.update_id+1;}await deliver();}catch(e){console.error('Telegram worker request failed');await delay(Math.max(3,e.retry||0)*1000);}}
 }catch{console.error('Telegram worker initialization failed');process.exitCode=1;}finally{await db.close();}
