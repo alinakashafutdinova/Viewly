@@ -45,6 +45,8 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
   if(p==='/api/market/rules'&&m==='GET'){json(res,{version:RULES_VERSION,rules,categories});return true;}
   if(!p.startsWith('/api/market/'))return false;
   const u=await user(req);
+  if(p==='/api/market/offer-templates'&&m==='GET'){const row=await query('SELECT offer_templates FROM users WHERE id=?',u.id);json(res,{templates:row?.offer_templates?JSON.parse(row.offer_templates):[]});return true;}
+  if(p==='/api/market/offer-templates'&&m==='PUT'){const release=lock(u.id);try{const b=await input(req);if(!Array.isArray(b.templates)||b.templates.length>20)fail(400,'До 20 шаблонов');const templates=b.templates.map(x=>{if(!x||typeof x!=='object'||!['RUB','USD','EUR'].includes(x.currency)||typeof x.price!=='string'||!/^\d{1,10}(?:[.,]\d{1,2})?$/.test(x.price)||Number(x.price.replace(',','.'))<=0||Number(x.price.replace(',','.'))>1000000000)fail(400,'Проверьте цену шаблона');return {name:text(x.name,80),message:text(x.message,2000),price:x.price,currency:x.currency};});if(new Set(templates.map(x=>x.name)).size!==templates.length)fail(400,'Названия шаблонов должны быть уникальными');await run('UPDATE users SET offer_templates=? WHERE id=?',JSON.stringify(templates),u.id);json(res,{templates});return true;}finally{release();}}
   if(p==='/api/market/reports'&&m==='GET'){json(res,await all('SELECT id,kind,target,reason,status,decision,created,updated FROM market_reports WHERE reporter=? ORDER BY created DESC,id DESC LIMIT 100',u.id));return true;}
   if(p==='/api/market/reports'&&m==='POST'){
    const release=lock(u.id);try{
