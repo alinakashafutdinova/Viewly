@@ -91,6 +91,24 @@ try{
  await exampleOrder('worker-active',id('customer-2'),demoWorker,sample[2],'active');
  await exampleOrder('worker-complete',id('customer-3'),demoWorker,sample[3],'completed');
 
+ // Fictional catalogue and proposals: seed only missing entries, never overwrite a user's saved catalogue.
+ const demoPackages=[
+  {id:id('demo-package-basic'),title:'Презентация / Start · DEMO',description:'Редизайн до 12 слайдов с сохранением структуры.',price:550000,currency:'RUB',days:4,revisions:1,includes:['12 слайдов','PDF','Исходный PowerPoint'],published:true},
+  {id:id('demo-package-pro'),title:'Презентация / Pro · DEMO',description:'Индивидуальный визуальный стиль и подготовка материалов.',price:850000,currency:'RUB',days:7,revisions:3,includes:['12 слайдов','2 концепции','PDF и PowerPoint'],published:true},
+  {id:id('demo-package-brand'),title:'Айдентика / Brand · DEMO',description:'Фирменная графика и рекомендации по использованию.',price:1500000,currency:'RUB',days:10,revisions:2,includes:['Логотип','Палитра','Исходники'],published:false}
+ ];
+ for(const [owner,items] of [[demoWorker,demoPackages],[id('worker-1'),[{...demoPackages[1],id:id('demo-package-other'),price:720000,days:5}]]]){
+  await db.run('UPDATE users SET service_packages=? WHERE id=? AND service_packages IS NULL',JSON.stringify(items),owner);
+ }
+ const comparisonOrder=id('customer-open'),comparison=await db.query('SELECT status,owner FROM market_orders WHERE id=?',comparisonOrder);
+ if(comparison?.status==='open'&&comparison.owner===demoCustomer){
+  for(const [owner,item] of [[demoWorker,demoPackages[0]],[id('worker-1'),{...demoPackages[1],id:id('demo-package-other'),price:720000,days:5}]]){
+   if(await db.query('SELECT worker FROM market_offers WHERE order_id=? AND worker=?',comparisonOrder,owner))continue;
+   const {published,...copy}=item;
+   await db.run('INSERT INTO market_offers(order_id,worker,message,created,price,deadline,package_snapshot) VALUES(?,?,?,?,?,?,?)',comparisonOrder,owner,'DEMO: Предлагаю этот пакет для вашей презентации.',now,item.price,new Date(now+item.days*86400000).toISOString().slice(0,10),JSON.stringify(copy));
+  }
+ }
+
  // Add a few fictional conversations without duplicating them or modifying user messages.
  async function demoReply(key,orderKey,worker,author,message){
   const messageId=id(key);if(await db.query('SELECT id FROM market_messages WHERE id=?',messageId))return;
