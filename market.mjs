@@ -121,6 +121,17 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
   const pr=/^\/api\/market\/profiles\/([a-f0-9-]{36})$/.exec(p);
   const profileImage=/^\/api\/market\/profiles\/([a-f0-9-]{36})\/image\/(avatar|cover)$/.exec(p);if(profileImage&&m==='GET'){const [,id,kind]=profileImage;const owner=await profile(id);if(!owner||await block(id))fail(404,'Профиль не найден');const image=(await details(id))[kind];if(!image||!await query('SELECT id FROM portfolio_images WHERE id=? AND owner=?',image,id))fail(404,'Изображение не найдено');await send(res,path.join(folder(image),'cover.jpg'),'image/jpeg');return true;}
   if(pr&&m==='GET'){const id=pr[1],r=await publicProfile(id);if(id!==u.id)await run('UPDATE market_profile_details SET views=views+1 WHERE owner=?',id);json(res,{...r,mine:id===u.id,favorite:!!await query('SELECT target FROM market_favorites WHERE owner=? AND target=?',u.id,id)});return true;}
+  if(p==='/api/market/overview'&&m==='GET'){
+   const role=url.searchParams.get('role')||'customer';if(!['customer','specialist'].includes(role))fail(400,'Некорректный режим');
+   const own=role==='customer'?'o.owner=?':'o.worker=?';
+   const visibleClause=' NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=o.owner OR b.owner=o.worker)';
+   const counts=await all('SELECT o.status,COUNT(*) n FROM market_orders o WHERE '+own+' AND'+visibleClause+' GROUP BY o.status',u.id);
+   const totals={open:0,active:0,completed:0,cancelled:0};for(const row of counts)if(Object.hasOwn(totals,row.status))totals[row.status]=Number(row.n);
+   const pending=role==='customer'?await query("SELECT COUNT(*) n FROM market_offers f JOIN market_orders o ON o.id=f.order_id WHERE o.owner=? AND o.status='open' AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=f.worker OR b.owner=o.owner)",u.id):await query("SELECT COUNT(*) n FROM market_offers f JOIN market_orders o ON o.id=f.order_id WHERE f.worker=? AND o.status='open' AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=o.owner OR b.owner=f.worker)",u.id);
+   const rows=await all("SELECT o.id,o.title,o.status,o.budget,o.currency,o.deadline,o.specialty,o.task FROM market_orders o WHERE "+own+" AND"+visibleClause+" ORDER BY CASE WHEN o.status='active' THEN 0 WHEN o.status='open' THEN 1 ELSE 2 END,o.created DESC LIMIT 5",u.id);
+   const profileRow=await profile(u.id);const unread=await query('SELECT COUNT(*) n FROM market_notices WHERE owner=? AND seen=0',u.id);
+   json(res,{role,totals,pending:Number(pending.n),unread:Number(unread.n),profileReady:!!profileRow&&profileRow.rules_version===RULES_VERSION,recent:rows.map(row=>({...row,budget:Number(row.budget)}))});return true;
+  }
   if(p==='/api/market/orders'&&m==='GET'){
    const own=url.searchParams.get('mine')==='1',category=url.searchParams.get('specialty')||'',q=(url.searchParams.get('q')||'').trim();if(q.length>100||category&&!Object.hasOwn(categories,category))fail(400,'Некорректный фильтр');
    const mode=url.searchParams.get('role')||'both';if(!['customer','specialist','both'].includes(mode))fail(400,'Некорректный режим');

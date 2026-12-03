@@ -469,6 +469,7 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     await status(orderPath+'/review',200,'POST',{rating:5,message:'Excellent worker'},owner);
     await status(orderPath+'/review',200,'POST',{rating:4,message:'Good customer'},other);
     await status(orderPath+'/review',409,'POST',{rating:5,message:'Again'},other);
+    const ownOverview=await(await status('/api/market/overview?role=customer',200,'GET',undefined,owner)).json();assert.ok(ownOverview.totals.completed>=1);const workerOverview=await(await status('/api/market/overview?role=specialist',200,'GET',undefined,other)).json();assert.ok(workerOverview.totals.completed>=1);await status('/api/market/overview?role=invalid',400,'GET',undefined,owner);
     const workerProfile=await(await status('/api/market/profiles/'+workerId,200,'GET',undefined,owner)).json();assert.equal(workerProfile.rating,5);assert.equal(workerProfile.workerRating,5);assert.equal(workerProfile.customerRating,null);assert.equal(workerProfile.reviewCount,1);assert.equal(workerProfile.email,undefined);
     const unfilteredProfiles=await(await status('/api/market/profiles',200,'GET',undefined,owner)).json();const legacyRatingProfiles=await(await status('/api/market/profiles?rating=5',200,'GET',undefined,owner)).json();assert.deepEqual(legacyRatingProfiles.map(x=>x.id),unfilteredProfiles.map(x=>x.id));
     const reviewReport=await status('/api/market/reports',201,'POST',{kind:'review',target:order,secondary:workerId,reason:'other',detail:'Review test'},owner);

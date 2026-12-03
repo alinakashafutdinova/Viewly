@@ -1149,6 +1149,37 @@ Object.assign(messages,{
   "Список услуг пока не заполнен.": "No services listed yet.",
   "Пока нет отзывов о завершённых заказах.": "No reviews for completed orders yet."
 });
+Object.assign(messages,{
+  "Мои заказы": "My orders",
+  "Создавайте задачи, обсуждайте предложения и следите за выполнением.": "Post tasks, discuss offers and track progress.",
+  "Создать заказ": "Create an order",
+  "Последние заказы": "Recent orders",
+  "Все заказы": "All orders",
+  "Быстрые действия": "Quick actions",
+  "Найти специалиста": "Find a specialist",
+  "Избранное": "Favourites",
+  "Переписки": "Conversations",
+  "Уведомления": "Notifications",
+  "Мой профиль": "My profile",
+  "Ваши заказы и клиенты": "Your work and clients",
+  "Новые возможности и текущая работа — в одном месте.": "New opportunities and ongoing work in one place.",
+  "Найти заказ": "Find work",
+  "Последние назначенные работы": "Recent assignments",
+  "Все работы": "All assignments",
+  "Показать или скрыть страницы": "Show or hide pages",
+  "Повторить загрузку": "Retry loading",
+  "Откройте работу или сразу перейдите в согласование. Оставьте комментарий, укажите точку на превью или примите результат.": "Open a work or go straight to review. Leave feedback, pin a comment or approve the result.",
+  "Превью содержат водяные знаки. Скачать исходники можно только после открытия доступа исполнителем. Скриншоты технически возможны.": "Previews contain watermarks. Originals can only be downloaded after the specialist releases access. Screenshots remain possible.",
+  "Открытые заказы": "Open orders",
+  "Новые предложения": "New offers",
+  "Мои отклики": "My offers",
+  "Завершённые": "Completed",
+  "Загрузка…": "Loading…",
+  "У вас пока нет заказов.": "You have no orders yet.",
+  "У вас пока нет назначенных работ.": "You have no assignments yet.",
+  "Повторить": "Retry",
+  "Открыть": "Open"
+});
 export const translate=(value,lang='ru')=>{
   if(lang==='ru'||typeof value!=='string')return value;
   const dict=Object.hasOwn(dictionaries,lang)?dictionaries[lang]:null;return dict&&Object.hasOwn(dict,value)?dict[value]:Object.hasOwn(messages,value)?messages[value]:value;
