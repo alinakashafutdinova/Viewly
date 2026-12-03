@@ -119,8 +119,17 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
    }finally{release();}
   }
   if(p==='/api/market/chats'&&m==='GET'){
-   const rows=await all("SELECT o.id AS order_id,o.title,o.status,o.owner,o.worker AS assigned_worker,f.worker,p.name AS worker_name,c.name AS customer_name,(SELECT MAX(m.created) FROM market_messages m WHERE m.order_id=o.id AND m.worker=f.worker) AS last_message,(SELECT mm.message FROM market_messages mm WHERE mm.order_id=o.id AND mm.worker=f.worker ORDER BY mm.created DESC,mm.id DESC LIMIT 1) AS last_text,(SELECT COUNT(*) FROM market_messages mm WHERE mm.order_id=o.id AND mm.worker=f.worker AND mm.author<>? AND NOT EXISTS (SELECT 1 FROM market_message_reads rr WHERE rr.message_id=mm.id AND rr.reader=?)) AS unread FROM market_offers f JOIN market_orders o ON o.id=f.order_id JOIN market_profiles p ON p.owner=f.worker JOIN market_profiles c ON c.owner=o.owner WHERE (o.owner=? OR f.worker=?) AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=o.owner OR b.owner=f.worker) ORDER BY COALESCE(last_message,f.created) DESC,o.id,f.worker LIMIT 100",u.id,u.id,u.id,u.id);
+   const rows=await all("SELECT o.id AS order_id,o.title,o.status,o.owner,o.worker AS assigned_worker,f.worker,p.name AS worker_name,c.name AS customer_name,(SELECT MAX(m.created) FROM market_messages m WHERE m.order_id=o.id AND m.worker=f.worker) AS last_message,(SELECT CASE WHEN mm.deleted_at IS NOT NULL THEN '[Удалено]' ELSE mm.message END FROM market_messages mm WHERE mm.order_id=o.id AND mm.worker=f.worker ORDER BY mm.created DESC,mm.id DESC LIMIT 1) AS last_text,(SELECT COUNT(*) FROM market_messages mm WHERE mm.order_id=o.id AND mm.worker=f.worker AND mm.author<>? AND mm.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM market_message_reads rr WHERE rr.message_id=mm.id AND rr.reader=?)) AS unread FROM market_offers f JOIN market_orders o ON o.id=f.order_id JOIN market_profiles p ON p.owner=f.worker JOIN market_profiles c ON c.owner=o.owner WHERE (o.owner=? OR f.worker=?) AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=o.owner OR b.owner=f.worker) ORDER BY COALESCE(last_message,f.created) DESC,o.id,f.worker LIMIT 100",u.id,u.id,u.id,u.id);
    json(res,rows.map(r=>({...r,unread:Number(r.unread),last_message:r.last_message===null?null:Number(r.last_message),peer:r.owner===u.id?r.worker_name:r.customer_name,writable:r.status==='open'||r.status==='active'&&r.worker===r.assigned_worker})));return true;
+  }
+  const chatEdit=/^\/api\/market\/orders\/([a-f0-9-]{36})\/chat\/([a-f0-9-]{36})\/messages\/([a-f0-9-]{36})$/.exec(p);
+  if(chatEdit){
+   if(!['PUT','DELETE'].includes(m))fail(405,'Метод не поддерживается');const [,id,worker,messageId]=chatEdit,release=lock(u.id);let unlockOrder;try{
+    unlockOrder=lock('market:'+id);await ready(u);limit('market-chat:'+u.id,30,60000);const order=await getOrder(id),access=await thread(order,worker,u);if(!access.writable)fail(409,'Переписка доступна только для чтения');
+    const row=await query('SELECT mm.author,mm.deleted_at,ci.message_id AS image_id FROM market_messages mm LEFT JOIN market_chat_images ci ON ci.message_id=mm.id WHERE mm.id=? AND mm.order_id=? AND mm.worker=?',messageId,id,worker);if(!row)fail(404,'Сообщение не найдено');if(row.author!==u.id)fail(403,'Можно изменять только свои сообщения');if(row.deleted_at!=null||row.image_id)fail(409,'Доступно только для текстовых сообщений');
+    if(m==='PUT'){const b=await input(req);await run('UPDATE market_messages SET message=?,edited_at=? WHERE id=?',text(b.message,2000),now(),messageId);}else await run("UPDATE market_messages SET message='',deleted_at=? WHERE id=?",now(),messageId);
+    const recipient=u.id===order.owner?worker:order.owner;void realtime?.publish([realtime.personal(recipient),realtime.personal(u.id)],'chat-changed');json(res,{ok:true});return true;
+   }finally{unlockOrder?.();release();}
   }
   const chatRead=/^\/api\/market\/orders\/([a-f0-9-]{36})\/chat\/([a-f0-9-]{36})\/read$/.exec(p);
   if(chatRead&&m==='POST'){
@@ -130,7 +139,7 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
     const unique=[...new Set(ids)];if(!unique.length){json(res,{ok:true});return true;}
     const rows=await all('SELECT mm.id FROM market_messages mm WHERE mm.order_id=? AND mm.worker=? AND mm.author<>? AND mm.id IN ('+unique.map(()=>'?').join(',')+') AND NOT EXISTS (SELECT 1 FROM market_message_reads rr WHERE rr.message_id=mm.id)',id,worker,u.id,...unique);
     if(rows.length)await transaction(rows.map(row=>['INSERT INTO market_message_reads(message_id,reader,read_at) VALUES(?,?,?)',row.id,u.id,now()]));
-    json(res,{ok:true});return true;
+    if(rows.length){const recipient=u.id===order.owner?worker:order.owner;void realtime?.publish([realtime.personal(recipient)],'chat-changed');}json(res,{ok:true});return true;
    }finally{release();}
   }
   const chatImage=/^\/api\/market\/orders\/([a-f0-9-]{36})\/chat\/([a-f0-9-]{36})\/image(?:\/([a-f0-9-]{36}))?$/.exec(p);
@@ -155,17 +164,17 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
    const [,id,worker]=chat;
    if(m==='GET'){
     const order=await getOrder(id),access=await thread(order,worker,u);
-    const rows=await all('SELECT mm.id,mm.author,mm.message,mm.created,rr.read_at,ci.message_id AS image_id FROM market_messages mm LEFT JOIN market_message_reads rr ON rr.message_id=mm.id LEFT JOIN market_chat_images ci ON ci.message_id=mm.id WHERE mm.order_id=? AND mm.worker=? ORDER BY mm.created,mm.id LIMIT 500',id,worker);
-    json(res,{title:order.title,peer:(await profile(u.id===order.owner?worker:order.owner)).name,writable:access.writable,messages:rows.map(r=>({...r,mine:r.author===u.id,created:Number(r.created),read:r.read_at!==null,read_at:undefined,image:r.image_id?'/api/market/orders/'+id+'/chat/'+worker+'/image/'+r.image_id:null,image_id:undefined}))});return true;
+    const rows=await all('SELECT mm.id,mm.author,mm.message,mm.created,mm.reply_to,mm.edited_at,mm.deleted_at,rr.read_at,ci.message_id AS image_id FROM market_messages mm LEFT JOIN market_message_reads rr ON rr.message_id=mm.id LEFT JOIN market_chat_images ci ON ci.message_id=mm.id WHERE mm.order_id=? AND mm.worker=? ORDER BY mm.created,mm.id LIMIT 500',id,worker);
+    json(res,{title:order.title,peer:(await profile(u.id===order.owner?worker:order.owner)).name,writable:access.writable,messages:rows.map(r=>({...r,mine:r.author===u.id,created:Number(r.created),edited_at:r.edited_at==null?null:Number(r.edited_at),deleted: r.deleted_at!=null,deleted_at:undefined,read:r.read_at!==null,read_at:undefined,image:r.image_id?'/api/market/orders/'+id+'/chat/'+worker+'/image/'+r.image_id:null,image_id:undefined}))});return true;
    }
    const release=lock(u.id);let unlockOrder;try{
     unlockOrder=lock('market:'+id);await ready(u);limit('market-chat:'+u.id,30,60000);
     const order=await getOrder(id),access=await thread(order,worker,u);if(!access.writable)fail(409,'Переписка доступна только для чтения');
-    const b=await input(req),message=text(b.message,2000);
+    const b=await input(req),message=text(b.message,2000),reply=b.reply_to??null;if(reply!==null&&(typeof reply!=='string'||!uuid.test(reply)||!await query('SELECT id FROM market_messages WHERE id=? AND order_id=? AND worker=? AND deleted_at IS NULL',reply,id,worker)))fail(400,'Сообщение для ответа недоступно');
     if(Number((await query('SELECT COUNT(*) n FROM market_messages WHERE order_id=? AND worker=?',id,worker)).n)>=500)fail(409,'Лимит сообщений достигнут');
     const recipient=u.id===order.owner?worker:order.owner;
     const pending=await query("SELECT id FROM market_notices WHERE owner=? AND order_id=? AND kind='message' AND seen=0 AND created>? LIMIT 1",recipient,id,now()-60000);
-    await transaction([['INSERT INTO market_messages(id,order_id,worker,author,message,created) VALUES(?,?,?,?,?,?)',randomUUID(),id,worker,u.id,message,now()],...(!pending?[note(recipient,id,'message')]:[])]);
+    await transaction([['INSERT INTO market_messages(id,order_id,worker,author,message,created,reply_to) VALUES(?,?,?,?,?,?,?)',randomUUID(),id,worker,u.id,message,now(),reply],...(!pending?[note(recipient,id,'message')]:[])]);
     void realtime?.publish([realtime.personal(recipient),realtime.personal(u.id)],'chat-changed');json(res,{ok:true},201);return true;
    }finally{unlockOrder?.();release();}
   }
