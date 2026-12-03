@@ -283,3 +283,43 @@ body .tal-compare-card b{font-size:20px;color:var(--accent)}body .tal-compare-ca
 @media(max-width:700px){body .tal-studio-actions{grid-template-columns:1fr}body button.tal-studio-tile{min-height:110px}body .role-home-stats .role-stat{padding:12px}}
 
 body .tal-proposal-summary{display:grid;gap:6px;padding:18px;border-radius:16px;background:var(--brand-lime);color:var(--brand-ink)}body .tal-proposal-summary .eyebrow,body .tal-proposal-summary small{color:var(--brand-ink)}body .tal-proposal-summary strong{font-size:clamp(25px,4vw,36px);line-height:1.1;letter-spacing:-.04em}body .tal-proposal-summary small:empty{display:none}
+
+/* TALOWN / 05 — professional profile and work gallery */
+body .specialist-dialog{width:min(920px,calc(100% - 24px))}
+body #marketPerson .specialist-hero{height:clamp(150px,27vw,250px);background:var(--brand-ink);border-radius:22px;overflow:visible;margin-bottom:36px}
+body #marketPerson .specialist-hero:not(:has(.specialist-cover)){background:radial-gradient(ellipse at 75% 30%,#A89AD766,transparent 58%),var(--brand-ink)}
+body #marketPerson .specialist-cover{border-radius:22px}
+body #marketPerson .specialist-avatar{width:88px;height:88px;left:22px;bottom:-30px;border:5px solid var(--surface);background:var(--brand-lime);color:var(--brand-ink);font-size:30px}
+body .specialist-profile-header>h2{font-size:clamp(28px,5vw,46px);letter-spacing:-.05em;line-height:1.08}
+body .profile-facts{grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:8px}
+body .profile-facts>div{border:1px solid var(--line);border-radius:15px;padding:12px;min-width:0;overflow-wrap:anywhere}
+body .profile-tabs{margin-top:16px;gap:4px}body .profile-tabs button[aria-pressed=true]{background:var(--brand-ink);color:var(--brand-paper);border-color:transparent}
+html[data-theme=dark] body .profile-tabs button[aria-pressed=true]{background:var(--brand-lime);color:var(--brand-ink)}
+body .tal-card-proof{display:flex;flex-wrap:wrap;gap:6px}body .tal-card-proof span{background:var(--soft);border-radius:8px;padding:5px 8px;font-size:12px}
+body .tal-profile-media{display:grid;grid-template-columns:1fr 1.6fr;gap:12px}
+body .tal-profile-media>div{min-width:0}
+body .tal-media-preview{margin-top:8px;display:grid;place-items:center;min-height:100px;border:1px dashed var(--line);border-radius:14px;background:var(--bg);overflow:hidden}
+body .tal-media-preview img{width:100%;height:130px;object-fit:cover}
+body .tal-avatar-preview img{width:94px;height:94px;border-radius:50%;margin:12px;object-fit:cover}
+body .tal-media-preview span{padding:10px;font-size:12px;color:var(--muted)}
+body .tal-work-tools{display:grid;grid-template-columns:1.4fr 1fr;gap:8px;margin:12px 0}
+body .tal-work-tools>*{min-width:0}
+body button.tal-case-cover{width:100%;aspect-ratio:4/3;min-height:0;padding:0;overflow:hidden;border:0;border-radius:12px;background:var(--soft);color:var(--ink);display:grid;place-items:center;white-space:normal}
+body .tal-case-cover img{width:100%;height:100%;object-fit:cover;transition:transform .2s ease}
+body .tal-case-cover:hover img{transform:scale(1.035)}
+body .tal-case-controls{display:flex;justify-content:space-between;align-items:center;margin:10px 0}
+body .tal-case-controls button{min-width:44px}
+body .tal-case-thumbs{display:flex;gap:6px;overflow:auto;padding:4px 2px 12px}
+body button.tal-case-thumb{flex:0 0 74px;height:58px;min-height:0;padding:2px;border-radius:8px;background:var(--surface);border:2px solid transparent}
+body .tal-case-thumb[aria-pressed=true]{border-color:var(--accent)}
+body .tal-case-thumb img{width:100%;height:100%;object-fit:cover;border-radius:5px}
+body .tal-review-list{display:grid;gap:10px;margin-top:12px}
+body .tal-review-card{border:1px solid var(--line);border-radius:14px;padding:14px}
+body .tal-order-progress{display:flex;gap:8px;margin:14px 0 20px}
+body .tal-order-step{flex:1;display:grid;justify-items:center;gap:6px;min-width:0;padding:10px 5px;border-radius:12px;background:var(--soft);text-align:center}
+body .tal-order-step>span{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);font-weight:750}
+body .tal-order-step[data-state=current]{background:var(--brand-lime);color:var(--brand-ink)}
+body .tal-order-step[data-state=current] small{color:var(--brand-ink)}
+body .tal-order-step[data-state=done]>span{background:var(--brand-ink);color:var(--brand-paper)}
+@media(max-width:540px){body .tal-profile-media,body .tal-work-tools{grid-template-columns:1fr}body #marketPerson .specialist-avatar{width:72px;height:72px}body .tal-order-step small{font-size:11px}}
+@media(prefers-reduced-motion:reduce){body .tal-case-cover img{transition:none}}
