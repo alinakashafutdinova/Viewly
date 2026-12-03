@@ -323,3 +323,6 @@ body .tal-order-step[data-state=current] small{color:var(--brand-ink)}
 body .tal-order-step[data-state=done]>span{background:var(--brand-ink);color:var(--brand-paper)}
 @media(max-width:540px){body .tal-profile-media,body .tal-work-tools{grid-template-columns:1fr}body #marketPerson .specialist-avatar{width:72px;height:72px}body .tal-order-step small{font-size:11px}}
 @media(prefers-reduced-motion:reduce){body .tal-case-cover img{transition:none}}
+
+body .tal-profile-media [data-profile-media]{width:100%;margin-top:8px;min-height:44px}
+body .brand-word{display:inline;white-space:nowrap}body .brand-word>span,body .brand-word>i{display:inline}
