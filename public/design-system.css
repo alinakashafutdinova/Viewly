@@ -326,3 +326,33 @@ body .tal-order-step[data-state=done]>span{background:var(--brand-ink);color:var
 
 body .tal-profile-media [data-profile-media]{width:100%;margin-top:8px;min-height:44px}
 body .brand-word{display:inline;white-space:nowrap}body .brand-word>span,body .brand-word>i{display:inline}
+
+/* TALOWN / 06 — shared order workflow */
+body .tal-plan{display:grid;gap:14px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:clamp(12px,3vw,20px)}
+body .tal-plan-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+body .tal-plan-head h3{margin:4px 0 0;font-size:23px;letter-spacing:-.04em}
+body .tal-plan-head>strong{font-size:24px;white-space:nowrap}
+body .tal-plan progress{width:100%;height:10px;accent-color:var(--brand-lime)}
+body .tal-plan-list{display:grid;gap:10px}
+body .tal-plan-card{display:grid;gap:12px;padding:15px;border:1px solid var(--line);border-radius:15px;background:var(--bg);min-width:0;overflow-wrap:anywhere}
+body .tal-plan-card-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+body .tal-plan-card-head>div{flex:1;min-width:100px}
+body .tal-plan-card h4{margin:0 0 4px;font-size:16px}
+body .tal-plan-number{display:grid;place-items:center;min-width:40px;height:40px;background:var(--brand-ink);color:var(--brand-paper);border-radius:12px;font-weight:800}
+body .tal-plan-status{font-size:12px;font-weight:650;padding:7px 10px;border-radius:20px;background:var(--soft)}
+body .tal-plan-status[data-state=review]{background:var(--brand-sky);color:var(--brand-ink)}
+body .tal-plan-status[data-state=changes]{background:var(--brand-lilac);color:var(--brand-ink)}
+body .tal-plan-status[data-state=approved]{background:var(--brand-lime);color:var(--brand-ink)}
+body .tal-plan-checks{display:grid;gap:6px}
+body label.tal-plan-check{display:flex;align-items:center;gap:10px;margin:0;padding:8px 10px;background:var(--surface);border-radius:10px;min-height:44px}
+body .tal-plan-check input{flex:0 0 auto;width:18px;height:18px;accent-color:var(--accent)}
+body .tal-plan-check input:checked+span{text-decoration:line-through;color:var(--muted)}
+body .tal-plan-feedback{border-inline-start:3px solid var(--brand-lilac);padding:10px;background:var(--surface);margin:0}
+body .tal-plan-overdue{color:var(--ink);font-weight:750;text-decoration:underline}
+body .tal-plan-editor{padding:14px;border:1px solid var(--line);border-radius:15px;background:var(--bg)}
+body .tal-plan-history{border-top:1px solid var(--line);padding-top:12px}
+body .tal-plan-history summary{cursor:pointer;font-weight:700}
+body .tal-plan-history-row{display:grid;gap:5px;padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+body .tal-plan-history-row p{margin:0;font-size:13px}
+body .tal-plan .actions{flex-wrap:wrap}
+@media(max-width:540px){body .tal-plan-card .actions>button{flex:1 1 100%;min-height:44px}}
