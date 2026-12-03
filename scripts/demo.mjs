@@ -90,6 +90,22 @@ try{
  await exampleOrder('customer-active',demoCustomer,id('worker-1'),sample[1],'active');
  await exampleOrder('worker-active',id('customer-2'),demoWorker,sample[2],'active');
  await exampleOrder('worker-complete',id('customer-3'),demoWorker,sample[3],'completed');
+
+ // Add a few fictional conversations without duplicating them or modifying user messages.
+ async function demoReply(key,orderKey,worker,author,message){
+  const messageId=id(key);if(await db.query('SELECT id FROM market_messages WHERE id=?',messageId))return;
+  await db.run('INSERT INTO market_messages(id,order_id,worker,author,message,created) VALUES(?,?,?,?,?,?)',messageId,id(orderKey),worker,author,message,now);
+ }
+ await demoReply('demo-reply-customer','customer-active',id('worker-1'),demoCustomer,'Спасибо! Нравится минимализм. Пришлите, пожалуйста, пример направления. (DEMO)');
+ await demoReply('demo-reply-worker','worker-active',demoWorker,id('customer-2'),'Здравствуйте! На сайте нужны расписание и форма записи. (DEMO)');
+ const demoImage=id('demo-chat-reference'),demoThread=id('customer-active'),demoAuthor=id('worker-1');
+ if(!await db.query('SELECT id FROM market_messages WHERE id=?',demoImage)){
+  const dest=path.join(data,demoImage,'cover.jpg'),python=process.env.PYTHON||path.join(root,'.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python');
+  execFileSync(python,[path.join(root,'scripts','demo-art.py'),'1','0',dest]);
+  const bytes=(await stat(dest)).size;
+  await db.transaction([['INSERT INTO market_messages(id,order_id,worker,author,message,created) VALUES(?,?,?,?,?,?)',demoImage,demoThread,demoAuthor,demoAuthor,'📎 Фото',now+1],['INSERT INTO market_chat_images(message_id,owner,bytes) VALUES(?,?,?)',demoImage,demoAuthor,bytes]]);
+ }
+
 }finally{await db.close();}
 console.log('DEMO: отдельная локальная база, 34 примера заказов, 16 портфолио.\nЗаказчик: customer@viewly.demo.invalid\nИсполнитель: specialist@viewly.demo.invalid\nПароль: ViewlyDemo2026!\nhttp://127.0.0.1:3000');
 if(seedOnly)process.exit(0);

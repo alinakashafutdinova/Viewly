@@ -26,6 +26,7 @@ test('demo seed is isolated and repeatable, with usable local accounts',async()=
    assert.equal(Number(db.prepare("SELECT COUNT(*) n FROM market_orders WHERE status='open'").get().n),16);
    assert.equal(Number(db.prepare('SELECT COUNT(*) n FROM portfolios WHERE published IS NOT NULL').get().n),16);
    assert.equal(Number(db.prepare('SELECT COUNT(*) n FROM market_reviews').get().n),32);
+   const chatImage=db.prepare('SELECT message_id,bytes FROM market_chat_images').get();assert.ok(chatImage);assert.equal(Number(db.prepare('SELECT COUNT(*) n FROM market_chat_images').get().n),1);assert.equal((await stat(path.join(dir,chatImage.message_id,'cover.jpg'))).size,Number(chatImage.bytes));
    const image=db.prepare('SELECT id,bytes FROM portfolio_images LIMIT 1').get();assert.equal((await stat(path.join(dir,image.id,'cover.jpg'))).size,Number(image.bytes));
    const user=db.prepare('SELECT password FROM users WHERE email=?').get('customer@viewly.demo.invalid');
    const [salt,hash]=user.password.split(':');assert.equal(scryptSync('ViewlyDemo2026!',salt,64).toString('hex'),hash);

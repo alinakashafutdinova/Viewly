@@ -129,7 +129,7 @@ async function adminOverview(){
   const subscriptions=await all("SELECT plan,COUNT(*) n FROM subscriptions WHERE expires>? AND plan IN ('pro','business') GROUP BY plan",now());
   const paid=Object.fromEntries(subscriptions.map(x=>[x.plan,Number(x.n)]));
   const n=Number(counts.n),pro=paid.pro||0,business=paid.business||0;
-  return {users:n,registered30d:Number(counts.recent),legacyRegistrations:Number(counts.legacy),free:n-pro-business,pro,business,requests:Number((await query('SELECT COUNT(*) n FROM plan_requests')).n),projects:Number((await query('SELECT COUNT(*) n FROM projects')).n),files:Number((await query('SELECT COUNT(*) n FROM files')).n),storageBytes:Number((await query('SELECT COALESCE(SUM(stored_bytes),0) n FROM files')).n)+Number((await query('SELECT COALESCE(SUM(bytes),0) n FROM portfolio_images')).n),nominalMonthlyRub:pro*plans.pro.priceRub+business*plans.business.priceRub};
+  return {users:n,registered30d:Number(counts.recent),legacyRegistrations:Number(counts.legacy),free:n-pro-business,pro,business,requests:Number((await query('SELECT COUNT(*) n FROM plan_requests')).n),projects:Number((await query('SELECT COUNT(*) n FROM projects')).n),files:Number((await query('SELECT COUNT(*) n FROM files')).n),storageBytes:Number((await query('SELECT COALESCE(SUM(stored_bytes),0) n FROM files')).n)+Number((await query('SELECT COALESCE(SUM(bytes),0) n FROM portfolio_images')).n)+Number((await query('SELECT COALESCE(SUM(bytes),0) n FROM market_chat_images')).n),nominalMonthlyRub:pro*plans.pro.priceRub+business*plans.business.priceRub};
 }
 async function adminUsers(url){
   const search=(url.searchParams.get('q')||'').trim().toLowerCase(),page=Number(url.searchParams.get('page')||1),requested=url.searchParams.get('requested')==='1';
