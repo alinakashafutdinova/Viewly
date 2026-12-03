@@ -71,7 +71,7 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
     await ready(u);limit('market-plan:'+u.id,90,60000);
     const b=await input(req),plan=await orderPlan(id),worker=r.worker===u.id;
     if(b.revision!==plan.revision)fail(409,'План изменился. Обновите заказ и повторите действие');
-    const stage=plan.stages.find(x=>x.id===b.stage_id);let event,title,comment='';
+    const stage=b.action==='create'?null:plan.stages.find(x=>x.id===b.stage_id);let event,title,comment='';
     if(b.action==='create'||b.action==='edit'){
      if(!worker)fail(403,'План составляет исполнитель');
      if(b.action==='create'&&plan.stages.length>=12)fail(400,'До 12 этапов на заказ');
