@@ -715,7 +715,7 @@ async function openPackages(){
  const dialog=$('#marketPackagesDialog');if(dialog.open)return;$('#marketPackagesError').textContent='';$('#marketPackageForm').hidden=true;$('#marketPackagesList').replaceChildren(el('p',t('Загрузка…')));$('#marketPackageNew').disabled=true;dialog.showModal();
  try{ownPackages=(await api('/api/market/service-packages')).packages;renderPackages();}catch(e){$('#marketPackagesError').textContent=e.message;$('#marketPackagesList').replaceChildren();}
 }
-for(const b of $('[data-open-packages]'))b.onclick=()=>openPackages().catch(e=>notice(e.message));
+for(const b of $$('[data-open-packages]'))b.onclick=()=>openPackages().catch(e=>notice(e.message));
 $('#marketPackageNew').onclick=()=>editPackage();
 $('#marketPackageCancel').onclick=()=>{$('#marketPackageForm').hidden=true;$('#marketPackagesError').textContent='';};
 $('#marketPackageForm').onsubmit=async e=>{
