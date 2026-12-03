@@ -229,3 +229,18 @@ body .offer-templates>button{min-height:44px;margin:4px 4px 0 0}
 body .offer-terms{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:12px;background:var(--soft);border-radius:12px}
 body .offer-terms strong{font-size:20px}
 @media(max-width:600px){body .v-mode-bar{padding:10px;flex-wrap:wrap}body .role-switch{width:100%}body .role-switch>button{flex:1}body .market-search{border-radius:16px}}
+
+/* Branded calendar — native date entry remains as keyboard fallback. */
+body button.tal-calendar-open{min-height:36px;font-size:12px;width:100%;margin-top:5px;border-radius:10px;color:var(--ink);background:var(--soft);border:1px solid var(--line)}
+body dialog.tal-calendar{width:min(390px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:20px;border:1px solid var(--line);border-radius:24px;color:var(--ink);background:var(--surface);box-shadow:0 20px 70px #0004}
+body .tal-calendar-header,body .tal-calendar-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+body .tal-calendar-header h2{margin:0;font-size:20px;font-weight:800;text-transform:capitalize}
+body .tal-calendar-nav input{flex:1;min-width:0;width:100%;font-size:14px}
+body .tal-calendar-nav button{min-width:44px;min-height:44px;font-size:22px;padding:4px}
+body .tal-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0}
+body .tal-calendar-weekday{text-align:center;font-size:11px;color:var(--muted);padding:4px 0}
+body button.tal-calendar-day{min-height:40px;padding:4px 0;color:var(--ink);background:var(--bg);border:1px solid transparent;border-radius:10px;font-size:14px;font-weight:650}
+body button.tal-calendar-day[data-today=true]{border-color:var(--accent)}
+body button.tal-calendar-day[aria-pressed=true]{background:var(--brand-lime);color:var(--brand-ink);border-color:var(--brand-lime)}
+body .tal-calendar .actions{margin:0;gap:8px}
+body .tal-calendar .actions button{flex:1;min-height:44px}
