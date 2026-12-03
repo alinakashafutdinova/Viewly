@@ -32,7 +32,7 @@ try{
   await page.locator('#languageSwitch').click();await page.locator('#languageChoices [data-lang=ar]').click();await page.locator('html[lang=ar][dir=rtl]').waitFor();await page.locator('#welcome').waitFor();
   await page.locator('#landingPlans .landing-price').nth(2).waitFor();await page.screenshot({path:'test-artifacts/landing-ar.png',fullPage:true,animations:'disabled'});
   await page.locator('#languageSwitch').click();await page.locator('#languageChoices [data-lang=ru]').click();await page.locator('html[lang=ru]').waitFor();await page.locator('#welcome').waitFor();
-  await page.locator('#theme').click();const theme=await page.locator('html').getAttribute('data-theme');await page.reload();assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
+  await page.locator('#theme').click();const theme=await page.locator('html').getAttribute('data-theme');await page.reload();assert.equal(await page.locator('html').getAttribute('data-theme'),theme);await page.emulateMedia({reducedMotion:'reduce'});assert.ok(await page.locator('#theme').evaluate(e=>parseFloat(getComputedStyle(e).transitionDuration)<0.001));await page.emulateMedia({reducedMotion:'no-preference'});
   await page.locator('#landingPlans .landing-price').nth(2).waitFor();
   assert.equal(await page.locator('#landingPlans .landing-price').count(),3);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'desktop landing overflows');
@@ -284,7 +284,7 @@ try{
   const adminLogin=await owner.request.post(origin+'/api/login',{data:{email:'browser@example.test',password:'Browser-password-123'}});
   assert.equal(adminLogin.status(),200);
   await page.reload();await page.locator('#adminButton').click();
-  await page.locator('#adminPanel').waitFor();await page.locator('#adminQueue .admin-queue-card').first().waitFor();await page.locator('#adminOrderSearch input[name=q]').fill('Browser test order');await page.locator('#adminOrderSearch button[type=submit]').click();await page.locator('#adminOrders .admin-order-row').filter({hasText:'Browser test order'}).getByRole('button',{name:'Подробнее',exact:true}).click();await page.locator('#adminOrderTitle').filter({hasText:'Browser test order'}).waitFor();await page.locator('#adminOrderDialog [data-close=adminOrderDialog]').click();
+  await page.locator('#adminPanel').waitFor();await page.locator('#adminQueue .admin-queue-card').first().waitFor();await page.screenshot({path:'test-artifacts/admin-desktop.png',fullPage:true,animations:'disabled'});await page.locator('#adminOrderSearch input[name=q]').fill('Browser test order');await page.locator('#adminOrderSearch button[type=submit]').click();await page.locator('#adminOrders .admin-order-row').filter({hasText:'Browser test order'}).getByRole('button',{name:'Подробнее',exact:true}).click();await page.locator('#adminOrderTitle').filter({hasText:'Browser test order'}).waitFor();await page.locator('#adminOrderDialog [data-close=adminOrderDialog]').click();
   await page.locator('#adminSearch').fill('target@example.test');await page.locator('#adminSearchForm button[type=submit]').click();
   const target=page.locator('.admin-user').filter({hasText:'target@example.test'});await target.waitFor();
   await target.getByRole('button',{name:'Изменить тариф',exact:true}).click();

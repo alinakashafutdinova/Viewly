@@ -90,7 +90,7 @@ body .project[data-project-id],body .admin-section,body .editor-group{scroll-mar
  body :is(.market-card,.specialist-card,.project,.role-home-panel){padding:var(--space-4)}
  body .market-layout .module-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
  body .market-layout .module-tabs button{flex:none;white-space:nowrap;min-height:44px;padding:9px 13px}
- body dialog:not(.viewer):not(.market-chat-dialog){width:min(100% - 20px, var(--dialog-width, 600px));max-width:calc(100% - 20px);padding:16px;max-height:calc(100dvh - 20px);border-radius:18px}
+ body dialog:not(.viewer):not(.market-chat-dialog){width:min(calc(100% - 20px), var(--dialog-width, 600px));max-width:calc(100% - 20px);padding:16px;max-height:calc(100dvh - 20px);border-radius:18px}
  body dialog:not(.viewer) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px}
  body .viewer .viewer-controls{overflow-x:auto;justify-content:flex-start}
  body .viewer .viewer-controls button{flex:none}
@@ -125,3 +125,6 @@ body .order-detail-more{padding:10px 0;border-top:1px solid var(--line)}
 body .order-detail-more summary{cursor:pointer;min-height:44px;padding:12px 0;font-size:13px;font-weight:650;color:var(--muted)}
 body .order-detail-more button{min-height:44px;margin:6px 6px 0 0}
 @media(max-width:480px){body .order-detail-section{padding:12px}body .order-detail-metrics>div{padding:12px}body .order-person-row .chat-peer-avatar{width:36px;height:36px}body .order-person-row>button{max-width:42%;padding:8px 10px;white-space:normal}}
+
+/* Keyboard-accessible icon targets and readable workspace controls. */
+body .specialist-fav:focus-visible,body .workspace-nav button:focus-visible{outline-offset:1px}body .workspace-nav button.nav-current .nav-icon{stroke-width:2.1}body .status[data-status=active]{border:1px solid transparent}body #marketDetailDialog .dialog-heading{margin-bottom:20px}body .order-person-row>button{border-radius:var(--control-radius)}
