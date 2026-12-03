@@ -1,0 +1,103 @@
+/* Viewly component system v1 — application chrome only.
+   Public portfolio themes retain their own independent styles. */
+:root{
+ --control-height:44px;--control-radius:12px;--control-pad:16px;
+ --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;
+ --radius-sm:8px;--radius-md:12px;--radius-lg:18px;--radius-xl:24px;
+ --focus-ring:var(--accent);--control-bg:var(--surface);
+ --success-bg:#e9f4ed;--success-ink:#245c3c;--warning-bg:#fff0d9;--warning-ink:#794808;
+ --neutral-bg:#efedf2;--neutral-ink:#62596c;--danger-bg:#fbe8ee;
+ --control-motion:150ms;--card-shadow:0 2px 6px #28213908;
+}
+html[data-theme=dark]{--success-bg:#233c31;--success-ink:#afe5c5;--warning-bg:#463721;--warning-ink:#ffdc9b;--neutral-bg:#302c38;--neutral-ink:#d7cfe3;--danger-bg:#492b38;--card-shadow:0 2px 6px #0002}
+body{font-feature-settings:"kern";text-rendering:optimizeLegibility}
+body button,body input,body select,body textarea{font-family:inherit}
+body button{line-height:1.35;touch-action:manipulation;transition:background var(--control-motion),border-color var(--control-motion),color var(--control-motion),box-shadow var(--control-motion)}
+body button:hover:not(:disabled){transform:none;filter:none}
+body button:not(.ghost):not(.text-btn):not(.tab):not(.nav-item):not(.discovery-tab):not(.launchpad-item):not(.v-category):not(.wizard-choice):not(.language-choice):not(.thumbnail):not(.viewer-thumb):not(.close):hover:not(:disabled){box-shadow:inset 0 0 0 100px #0000000c}
+body button.ghost:hover:not(:disabled){border-color:var(--accent)}
+body button:disabled{opacity:.52;cursor:not-allowed}
+body :is(button,a,input,select,textarea,summary):focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px}
+body :is(input,textarea,select):focus{border-color:var(--accent)}
+body :is(input,textarea)::placeholder{color:var(--muted);opacity:.88}
+body :is(input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]):not([type=hidden]),select,textarea){border-radius:var(--control-radius);max-width:100%}
+body :is(input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]):not([type=hidden]),select){min-height:var(--control-height)}
+body textarea{min-height:88px;resize:vertical;line-height:1.5}
+body :is(input[type=checkbox],input[type=radio]){width:18px;height:18px;flex:none;accent-color:var(--accent)}
+body :is(.actions, .dialog-heading, .role-home-section-head){gap:var(--space-2)}
+body :is(.actions,.dash-heading,.dialog-heading,.media-dialog-footer,.chat-composer-actions) > button:not(.text-btn):not(.close),
+body :is(.project,.file,.market-card,.specialist-card,.admin-order-row,.admin-user,.crm-deal,.role-order-row) .actions > button:not(.text-btn):not(.close),
+body :is(form, .role-home-actions) > button:not(.text-btn):not(.close),
+body .module-tabs > button,body .role-switch > button{min-height:var(--control-height);border-radius:var(--control-radius);padding:10px var(--control-pad);font-size:13px;font-weight:650;white-space:normal;overflow-wrap:anywhere}
+body .close{display:inline-grid;place-items:center;min-width:44px;width:44px;min-height:44px;padding:0;border-radius:var(--control-radius);flex:none;font-size:23px}
+body .text-btn{min-height:32px;padding:5px 3px;text-decoration:none}
+body .text-btn:hover:not(:disabled){text-decoration:underline;text-underline-offset:3px}
+body button.danger{background:var(--danger-bg);color:var(--danger);border-color:transparent}
+body button.danger:hover:not(:disabled){border-color:var(--danger)}
+body :is(.panel,.project,.market-card,.specialist-card,.crm-stat,.stats article,.role-home-panel,.specialist-home){border-radius:var(--radius-lg);box-shadow:var(--card-shadow)}
+body :is(.market-card,.specialist-card,.project,.role-home-panel){padding:var(--space-5)}
+body .project .actions button,body .file .actions button{min-height:44px;font-size:13px;padding:9px 12px}
+body .project-cover{border-radius:var(--radius-md)}
+body .project :is(h3,p),body .market-card :is(h3,p){overflow-wrap:anywhere}
+body .dash-heading{gap:var(--space-5);margin-bottom:var(--space-6)}
+body .dash-heading h1{font-size:clamp(32px,3.8vw,48px);letter-spacing:-.055em;line-height:1.08}
+body .dash-heading p{font-size:14px;line-height:1.6}
+body .dash-heading .eyebrow{letter-spacing:.1em}
+body .status[data-status]{font-size:11px;font-weight:650;border-radius:999px;white-space:normal;line-height:1.3}
+body .status[data-status=open]{color:var(--accent);background:var(--soft)}
+body .status[data-status=active],body .status[data-status=changes]{color:var(--warning-ink);background:var(--warning-bg)}
+body .status[data-status=completed],body .status[data-status=approved]{color:var(--success-ink);background:var(--success-bg)}
+body .status[data-status=cancelled],body .status[data-status=pending]{color:var(--neutral-ink);background:var(--neutral-bg)}
+body dialog:not(.viewer):not(.market-chat-dialog){border-radius:var(--radius-xl);padding:var(--space-6);max-height:calc(100dvh - 32px);overscroll-behavior:contain}
+body dialog::backdrop{background:#1b152caa;backdrop-filter:blur(3px)}
+body .dialog-heading{align-items:flex-start;margin-bottom:var(--space-5)}
+body .dialog-heading h2{font-size:clamp(20px,3vw,26px);overflow-wrap:anywhere}
+body .dialog-heading>div{min-width:0}
+body .dialog-heading p{font-size:13px;margin-top:5px}
+body dialog:not(.viewer) form label{gap:6px;margin-bottom:12px}
+body dialog .error:not(:empty){border-radius:var(--radius-md);background:var(--danger-bg);padding:10px 12px}
+body .module-tabs,body .role-switch{gap:4px;border-radius:var(--radius-md)}
+body .module-tabs button[aria-pressed=true],body .role-switch button[aria-pressed=true]{color:var(--accent);background:var(--surface);border-color:var(--line)}
+body .workspace-nav button{min-height:44px;border-radius:var(--control-radius);font-size:13px;font-weight:650}
+body .workspace-nav button.nav-current{color:var(--accent);background:var(--soft)}
+body .workspace-nav button:focus-visible{outline-offset:0}
+body .workspace-nav-note{font-size:11px}
+body[data-workspace=yes] .topbar{gap:12px}
+body[data-workspace=yes] .top-actions button{min-height:40px;border-radius:var(--control-radius);padding:8px 11px;font-size:12px}
+body[data-workspace=yes] .topbar .header-label{display:none}
+body .chat-inbox-row:hover:not(:disabled){border-color:var(--line);background:var(--soft)}
+body .chat-content textarea{min-height:64px}
+body .chat-bubble-meta .text-btn{min-height:24px;font-size:10px}
+body .project[data-project-id],body .admin-section,body .editor-group{scroll-margin-top:80px}
+@media(min-width:701px){
+ body .workspace-nav:not([hidden]){position:sticky;top:0;z-index:20;box-shadow:0 3px 12px #2821390a}
+ body .workspace-nav button{padding:10px 16px}
+}
+@media(min-width:701px) and (max-width:1150px){
+ body[data-workspace=yes] .topbar #mobileMenu:not([hidden]){display:inline-flex;margin-inline-start:auto;min-height:44px}
+ body[data-workspace=yes] .topbar #headerActions{display:none;flex:1 0 100%;max-width:100%;padding:12px 0 0;border-top:1px solid var(--line);flex-wrap:wrap}
+ body[data-workspace=yes][data-menu=open] .topbar #headerActions{display:flex}
+}
+@media(max-width:700px){
+ body .workspace-nav:not([hidden]){grid-template-columns:repeat(5,minmax(0,1fr))}
+ body[data-work-mode=customer] .workspace-nav:not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr))}
+ body .workspace-nav button{position:relative;min-height:60px;font-size:11px;line-height:1.15;padding:6px 2px;gap:4px;min-width:0}
+ body .workspace-nav button .nav-icon{width:22px;height:22px}
+ body #chatNavUnread{position:absolute;inset:2px calc(50% - 23px) auto auto}
+ body .dash-heading{align-items:flex-start;gap:12px}
+ body .dash-heading h1{font-size:clamp(29px,7vw,38px)}
+ body .dash-heading p{font-size:13px}
+ body :is(.market-card,.specialist-card,.project,.role-home-panel){padding:var(--space-4)}
+ body .market-layout .module-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+ body .market-layout .module-tabs button{flex:none;white-space:nowrap;min-height:44px;padding:9px 13px}
+ body dialog:not(.viewer):not(.market-chat-dialog){width:min(100% - 20px, var(--dialog-width, 600px));max-width:calc(100% - 20px);padding:16px;max-height:calc(100dvh - 20px);border-radius:18px}
+ body dialog:not(.viewer) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px}
+ body .viewer .viewer-controls{overflow-x:auto;justify-content:flex-start}
+ body .viewer .viewer-controls button{flex:none}
+ body .viewer .viewer-head{gap:6px}
+ body .viewer .viewer-head .close{width:40px;min-width:40px;min-height:40px}
+ body .project .actions button{flex:1 1 125px}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}

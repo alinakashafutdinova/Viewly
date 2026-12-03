@@ -25,7 +25,7 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     const english=await status('/?lang=en',200);assert.equal(english.headers.get('content-language'),'en');const enHtml=await english.text();assert.ok(enHtml.includes('<html lang="en">'));assert.ok(enHtml.includes('Find talent.'));assert.ok(enHtml.includes('Find your specialist'));assert.ok(enHtml.includes('Turn talent into a business'));assert.ok(enHtml.includes('Get started free'));
     const remembered=await status('/',200,'GET',undefined,{Cookie:'foo=1; viewly_lang=en'});assert.equal(remembered.headers.get('content-language'),'en');
     const russian=await status('/?lang=ru',200,'GET',undefined,{Cookie:'viewly_lang=en'});assert.equal(russian.headers.get('content-language'),'ru');
-    await status('/i18n.mjs',200);
+    await status('/i18n.mjs',200);const designStyles=await status('/design-system.css',200);assert.match(await designStyles.text(),/--control-height:44px/);
     await status('/languages.mjs',200);
     for(const code of ['de','fr','es','it','pt','zh','ja','ko','tr','ar']){
       const response=await status('/?lang='+code,200);assert.equal(response.headers.get('content-language'),code);const html=await response.text();assert.ok(html.includes('lang="'+code+'"'));if(code==='ar')assert.ok(html.includes('dir="rtl"'));

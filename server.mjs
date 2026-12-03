@@ -322,6 +322,7 @@ const app=http.createServer(async(req,res)=>{
     if(m==='GET'&&p==='/app-icon.svg')return await send(res,path.join(root,'public','app-icon.svg'),'image/svg+xml');
     if(m==='GET'&&p==='/favicon.svg')return await send(res,path.join(root,'public','favicon.svg'),'image/svg+xml');
     if(m==='GET'&&p==='/style.css')return await send(res,path.join(root,'public','style.css'),'text/css; charset=utf-8');
+    if(m==='GET'&&p==='/design-system.css')return await send(res,path.join(root,'public','design-system.css'),'text/css; charset=utf-8');
     if(m==='GET'&&p==='/portfolio.css')return await send(res,path.join(root,'public','portfolio.css'),'text/css; charset=utf-8');
     if(m==='GET'&&p==='/portfolio.js')return await send(res,path.join(root,'public','portfolio.js'),'text/javascript; charset=utf-8');
     const draftRoute=/^\/api\/portfolio\/preview(?:\/case\/([a-z0-9-]{3,48}))?$/.exec(p);
