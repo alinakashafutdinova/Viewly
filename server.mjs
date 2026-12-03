@@ -549,7 +549,7 @@ const app=http.createServer(async(req,res)=>{
       res.setHeader('Set-Cookie','viewly=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+(secure?'; Secure':''));return json(res,{ok:true});
     }
     if(m==='GET'&&p==='/api/me'){const u=await user(req);const plan=await entitlement(u.id),pref=await query('SELECT preferred_role FROM users WHERE id=?',u.id);return json(res,{...u,preferred_role:pref?.preferred_role??null,usedBytes:await usage(u.id),quotaBytes:plan.storageBytes,plan,isAdmin:await isAdmin(u.id)});}
-    if(m==='PUT'&&p==='/api/account/workspace'){const u=await user(req);unlock=lock(u.id);const b=await input(req);if(!['customer','specialist'].includes(b.role))fail(400,'Некорректное рабочее пространство');await run('UPDATE users SET preferred_role=? WHERE id=?',b.role,u.id);return json(res,{role:b.role});}
+    if(m==='PUT'&&p==='/api/account/workspace'){const u=await user(req);unlock=lock('workspace-pref:'+u.id);const b=await input(req);if(!['customer','specialist'].includes(b.role))fail(400,'Некорректное рабочее пространство');await run('UPDATE users SET preferred_role=? WHERE id=?',b.role,u.id);return json(res,{role:b.role});}
     if(p==='/api/account/notifications'&&['GET','PUT'].includes(m)){
       const u=await user(req);
       if(m==='GET')return json(res,readSettings(await query('SELECT settings FROM notification_prefs WHERE owner=?',u.id)));
