@@ -316,6 +316,7 @@ const app=http.createServer(async(req,res)=>{
     if(m==='GET'&&p==='/languages.mjs')return await send(res,path.join(root,'languages.mjs'),'text/javascript; charset=utf-8');
     if(m==='GET'&&p==='/service-catalog.mjs')return await send(res,path.join(root,'service-catalog.mjs'),'text/javascript; charset=utf-8');
     if(m==='GET'&&p==='/i18n.mjs')return await send(res,path.join(root,'i18n.mjs'),'text/javascript; charset=utf-8');
+    if(m==='GET'&&p==='/date-picker.js')return await send(res,path.join(root,'public','date-picker.js'),'text/javascript; charset=utf-8');
     if(m==='GET'&&p==='/app.js')return await send(res,path.join(root,'public','app.js'),'text/javascript; charset=utf-8');
     if(m==='GET'&&p==='/manifest.webmanifest')return await send(res,path.join(root,'public','manifest.webmanifest'),'application/manifest+json; charset=utf-8');
     if(m==='GET'&&p==='/sw.js')return await send(res,path.join(root,'public','sw.js'),'text/javascript; charset=utf-8');
