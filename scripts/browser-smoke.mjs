@@ -196,7 +196,7 @@ try{
   await page.locator('#portfolioForm select[name=font]').selectOption('serif');
   await page.locator('#addReview').click();await page.locator('#reviewFields [data-key=name]').fill('Client');await page.locator('#reviewFields [data-key=quote]').fill('Excellent work');
   await page.locator('#addCase').click();
-  await page.locator('#caseFields [data-key=title]').fill('My branding');await page.locator('#caseFields .case-editor-card').getByRole('button',{name:'Выбрать обложку'}).click();await page.locator('#portfolioMediaDialog').waitFor();await page.locator('#portfolioMediaApply').click();await page.locator('#collapseCases').click();assert.equal(await page.locator('#caseFields .case-editor-details').getAttribute('open'),null);
+  await page.locator('#caseFields [data-key=title]').fill('My branding');await page.locator('#caseFields .case-editor-card').getByRole('button',{name:'Выбрать обложку'}).click();await page.locator('#portfolioMediaDialog').waitFor();await page.locator('#portfolioMediaInput').setInputFiles({name:'cover.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0uUAAAAASUVORK5CYII=','base64')});await page.locator('#portfolioMediaGrid .portfolio-media-tile[aria-pressed=true]').waitFor();await page.locator('#portfolioMediaApply').click();assert.ok(await page.locator('#caseFields [data-key=image]').inputValue());await page.locator('#collapseCases').click();assert.equal(await page.locator('#caseFields .case-editor-details').getAttribute('open'),null);
   await page.locator('#portfolioForm button[value=draft]').click();
   await page.locator('#draftPreview').waitFor();
   assert.equal(await page.locator('#editorSaveStatus').textContent(),'Черновик сохранён');
@@ -208,7 +208,7 @@ try{
   const pub=await client.newPage();await pub.goto(origin+'/p/browser-studio');
   await pub.getByRole('heading',{name:'Browser Studio.'}).waitFor();
   await pub.getByText('Excellent work',{exact:true}).waitFor();
-  await pub.locator('.case-link').click();await pub.getByRole('heading',{name:'My branding',exact:true}).waitFor();await pub.getByText('← Все работы',{exact:true}).click();
+  await pub.locator('.case-link').click();await pub.getByRole('heading',{name:'My branding',exact:true}).waitFor();await pub.locator('.gallery-image').first().click();await pub.locator('#portfolioLightbox').waitFor();assert.equal(await pub.locator('#lightboxCount').textContent(),'1 / 1');await pub.locator('#lightboxClose').click();await pub.getByText('← Все работы',{exact:true}).click();
   await pub.locator('#leadForm').waitFor();
   await pub.locator('#leadForm input[name=name]').fill('Visitor');
   await pub.locator('#leadForm input[name=contact]').fill('visitor@example.test');

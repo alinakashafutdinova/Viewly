@@ -236,7 +236,7 @@ function fieldGroup(kind,value={},expand=false){
  }
  root.append(group);return group;
 }
-function renderMediaImages(root,ids,empty){root.replaceChildren();if(!ids.length)root.append(el('span',t(empty),'media-empty'));for(const id of ids){const img=el('img');img.src='/api/portfolio/images/'+id;img.alt='';img.loading='lazy';root.append(img);}}
+function renderMediaImages(root,ids,empty){const key=ids.join(',')+'|'+empty;if(root.dataset.mediaRendered===key)return;root.dataset.mediaRendered=key;root.replaceChildren();if(!ids.length)root.append(el('span',t(empty),'media-empty'));for(const id of ids){const img=el('img');img.src='/api/portfolio/images/'+id;img.alt='';img.loading='lazy';root.append(img);}}
 function refreshCaseCards(){
  const groups=$$('#caseFields > .case-editor-card');$('#caseCounter').textContent=groups.length+' / 12 '+t('кейсов');
  for(const [i,g] of groups.entries()){const title=g.querySelector('[data-key=title]').value,cover=g.querySelector('[data-key=image]').value,gallery=[...g.querySelectorAll('[data-gallery]')].map(x=>x.value).filter(Boolean);g.querySelector('[data-field-caption]').textContent=t('Кейс')+' '+(i+1);g.querySelector('[data-case-title]').textContent=title||t('Новый кейс');g.querySelector('[data-case-meta]').textContent=gallery.length+' / 6 '+t('фото')+(cover?' · '+t('Есть обложка'):'');renderMediaImages(g.querySelector('[data-case-thumb]'),cover?[cover]:[],'Без обложки');renderMediaImages(g.querySelector('[data-case-cover]'),cover?[cover]:[],'Без обложки');renderMediaImages(g.querySelector('[data-case-gallery]'),gallery,'Нет фотографий');}

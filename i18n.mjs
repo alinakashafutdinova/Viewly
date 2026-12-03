@@ -1227,6 +1227,7 @@ Object.assign(messages,{
   "Выбрано": "Selected",
   "До 24 изображений в библиотеке, до 5 МБ каждое": "Up to 24 images, 5 MB each"
 });
+Object.assign(messages,{'Категории работ':'Work categories','Все работы':'All work','Открыть изображение':'Open image','Просмотр изображения':'Image preview','Предыдущее изображение':'Previous image','Следующее изображение':'Next image','Следующая работа':'Next project'});
 export const translate=(value,lang='ru')=>{
   if(lang==='ru'||typeof value!=='string')return value;
   const dict=Object.hasOwn(dictionaries,lang)?dictionaries[lang]:null;return dict&&Object.hasOwn(dict,value)?dict[value]:Object.hasOwn(messages,value)?messages[value]:value;

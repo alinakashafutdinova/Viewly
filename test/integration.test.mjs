@@ -207,7 +207,7 @@ test('registration, project isolation, marked PDF/PNG, release, revoke', {timeou
     const page=await(await status(pub,200)).text();
     assert.ok(page.includes('Creative &lt;Studio&gt;'));assert.ok(page.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));assert.ok(!page.includes('<script>alert(1)</script>'));
     assert.ok(page.includes('<title>Creative portfolio</title>'));assert.ok(page.includes('data-font="serif"'));assert.ok(page.indexOf('id="reviews"')<page.indexOf('id="work"'));
-    const caseHtml=await(await status(pub+'/case/branding',200)).text();assert.ok(caseHtml.includes('<title>Branding case</title>'));assert.ok(caseHtml.includes('Case description'));assert.ok(caseHtml.includes('/image/'+img));
+    const caseHtml=await(await status(pub+'/case/branding',200)).text();assert.ok(caseHtml.includes('<title>Branding case</title>'));assert.ok(caseHtml.includes('Case description'));assert.ok(caseHtml.includes('/image/'+img));assert.ok(caseHtml.includes('id="portfolioLightbox"'));assert.ok(caseHtml.includes('data-gallery-index="0"'));
     await status(pub+'/case/missing',404);
     for(const theme of ['minimal','contrast','atelier']){await status('/api/portfolio',200,'PUT',{...content,theme},owner);const draft=await(await status('/api/portfolio/preview',200,'GET',undefined,owner)).text();assert.ok(draft.includes('data-theme="'+theme+'"'));}await status('/api/portfolio',400,'PUT',{...content,sections:['work','work','reviews','contact']},owner);
     await status('/api/portfolio',400,'PUT',{...content,cases:[...content.cases,...content.cases]},owner);
