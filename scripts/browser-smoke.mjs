@@ -45,7 +45,7 @@ try{
   assert.equal(await page.locator('.brand-origin-mark svg ellipse').count(),2,'approved orbital logo on landing');
   assert.equal(await page.locator('.landing-hero').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(25, 27, 33)','approved graphite hero');
   assert.equal(await page.locator('.landing-hero h1 em').evaluate(e=>getComputedStyle(e).color),'rgb(198, 223, 92)','lime headline accent');
-  const brandIcon=await page.request.get('/app-icon.svg');assert.equal(brandIcon.ok(),true);assert.match(await brandIcon.text(),/<ellipse/);
+  const brandIcon=await page.request.get(origin+'/app-icon.svg');assert.equal(brandIcon.ok(),true);assert.match(await brandIcon.text(),/<ellipse/);
   await page.screenshot({path:'test-artifacts/landing-desktop.png',fullPage:true,animations:'disabled'});
   const mobileLanding=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const mobilePage=await mobileLanding.newPage();await mobilePage.goto(origin);await mobilePage.locator('#landingPlans .landing-price').nth(2).waitFor();
