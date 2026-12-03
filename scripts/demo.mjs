@@ -106,8 +106,25 @@ try{
   await db.transaction([['INSERT INTO market_messages(id,order_id,worker,author,message,created) VALUES(?,?,?,?,?,?)',demoImage,demoThread,demoAuthor,demoAuthor,'📎 Фото',now+1],['INSERT INTO market_chat_images(message_id,owner,bytes) VALUES(?,?,?)',demoImage,demoAuthor,bytes]]);
  }
 
+ // A shared example between both login accounts, with a genuine marked preview.
+ await exampleOrder('paired-workspace',demoCustomer,demoWorker,sample[0],'active');
+ const pairedOrder=id('paired-workspace'),pairedProject=id('paired-project'),pairedLead=id('paired-lead'),pairedFile=id('paired-file');
+ if(!await db.query('SELECT order_id FROM market_workspaces WHERE order_id=?',pairedOrder)){
+  const dir=path.join(data,pairedFile),python=process.env.PYTHON||path.join(root,'.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python');
+  execFileSync(python,[path.join(root,'scripts','demo-art.py'),'0','1',path.join(dir,'original')]);
+  execFileSync(python,[path.join(root,'renderer.py'),dir,pairedProject.slice(0,8),JSON.stringify({quality:'standard',opacity:'strong',extension:'.jpg',label:'DEMO / CUSTOMER'})]);
+  const bytes=(await stat(path.join(dir,'original'))).size,stored=bytes+(await stat(path.join(dir,'1.jpg'))).size;
+  const title='Редизайн презентации · общий DEMO';
+  await db.transaction([
+   ['INSERT INTO projects(id,owner,title,client,created) VALUES(?,?,?,?,?)',pairedProject,demoWorker,title,'Тестовый заказчик · DEMO',now],
+   ['INSERT INTO files(id,project,name,pages,bytes,stored_bytes,version_group,version_no) VALUES(?,?,?,?,?,?,?,?)',pairedFile,pairedProject,'presentation-demo.jpg',1,bytes,stored,pairedFile,1],
+   ['INSERT INTO portfolio_leads(id,owner,name,contact,message,deal_title,stage,currency,amount_minor,paid_minor,deadline,notes,created,source,project_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',pairedLead,demoWorker,'Тестовый заказчик · DEMO','','Вымышленная демонстрация согласования',title,'active','RUB',650000,0,new Date(now+10*86400000).toISOString().slice(0,10),'',now,'market',pairedProject],
+   ['INSERT INTO market_workspaces(order_id,project_id,lead_id,review_enabled) VALUES(?,?,?,1)',pairedOrder,pairedProject,pairedLead]
+  ]);
+ }
+
 }finally{await db.close();}
-console.log('DEMO: отдельная локальная база, 34 примера заказов, 16 портфолио.\nЗаказчик: customer@viewly.demo.invalid\nИсполнитель: specialist@viewly.demo.invalid\nПароль: ViewlyDemo2026!\nhttp://127.0.0.1:3000');
+console.log('DEMO: отдельная локальная база, 35 примеров заказов, 16 портфолио, общий проект двух тестовых аккаунтов.\nЗаказчик: customer@viewly.demo.invalid\nИсполнитель: specialist@viewly.demo.invalid\nПароль: ViewlyDemo2026!\nhttp://127.0.0.1:3000');
 if(seedOnly)process.exit(0);
 const child=spawn(process.execPath,['server.mjs'],{cwd:root,stdio:'inherit',env:{...process.env,DATABASE_URL:'',VIEWLY_DATA:data,HOST:'127.0.0.1',PORT:'3000',NODE_ENV:'development',VIEWLY_DEMO:'1',VIEWLY_MAIL_MODE:'',VIEWLY_ORIGIN:'http://127.0.0.1:3000'}});
 for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>child.kill(signal));

@@ -565,7 +565,7 @@ const app=http.createServer(async(req,res)=>{
     const workspaceRoute=/^\/api\/market\/orders\/([a-f0-9-]{36})\/workspace$/.exec(p);
     if(workspaceRoute&&m==='POST'){
       const u=await user(req);unlock=lock(u.id);
-      const id=workspaceRoute[1],b=await input(req),o=await query("SELECT o.*,c.name AS customer_name FROM market_orders o JOIN market_profiles c ON c.owner=o.owner WHERE o.id=? AND o.worker=? AND o.status IN ('active','completed') AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=o.owner)",id,u.id);
+      const id=workspaceRoute[1],releaseOrder=lock('market:'+id),releaseOwner=unlock;unlock=()=>{releaseOrder();releaseOwner();};const b=await input(req),o=await query("SELECT o.*,c.name AS customer_name FROM market_orders o JOIN market_profiles c ON c.owner=o.owner WHERE o.id=? AND o.worker=? AND o.status IN ('active','completed') AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=o.owner)",id,u.id);
       if(!o)fail(404,'Заказ недоступен');
       const existing=await query('SELECT * FROM market_workspaces WHERE order_id=?',id);
       if(b.action==='review'){

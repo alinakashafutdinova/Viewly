@@ -21,11 +21,12 @@ test('demo seed is isolated and repeatable, with usable local accounts',async()=
   execFileSync(process.execPath,args,{env});execFileSync(process.execPath,args,{env});
   const db=new DatabaseSync(path.join(dir,'viewly.sqlite'));
   try{
-   assert.equal(Number(db.prepare("SELECT COUNT(*) n FROM market_orders WHERE title LIKE '%DEMO'").get().n),34);
+   assert.equal(Number(db.prepare("SELECT COUNT(*) n FROM market_orders WHERE title LIKE '%DEMO'").get().n),35);
    assert.equal(Number(db.prepare('SELECT COUNT(*) n FROM market_profiles WHERE available=1').get().n),16);
    assert.equal(Number(db.prepare("SELECT COUNT(*) n FROM market_orders WHERE status='open'").get().n),16);
    assert.equal(Number(db.prepare('SELECT COUNT(*) n FROM portfolios WHERE published IS NOT NULL').get().n),16);
    assert.equal(Number(db.prepare('SELECT COUNT(*) n FROM market_reviews').get().n),32);
+   const linked=db.prepare('SELECT * FROM market_workspaces').get();assert.equal(Number(linked.review_enabled),1);const file=db.prepare('SELECT id FROM files WHERE project=?').get(linked.project_id);assert.ok((await stat(path.join(dir,file.id,'1.jpg'))).size>0);assert.equal(Number(db.prepare('SELECT paid_minor FROM portfolio_leads WHERE id=?').get(linked.lead_id).paid_minor),0);
    const chatImage=db.prepare('SELECT message_id,bytes FROM market_chat_images').get();assert.ok(chatImage);assert.equal(Number(db.prepare('SELECT COUNT(*) n FROM market_chat_images').get().n),1);assert.equal((await stat(path.join(dir,chatImage.message_id,'cover.jpg'))).size,Number(chatImage.bytes));
    const image=db.prepare('SELECT id,bytes FROM portfolio_images LIMIT 1').get();assert.equal((await stat(path.join(dir,image.id,'cover.jpg'))).size,Number(image.bytes));
    const user=db.prepare('SELECT password FROM users WHERE email=?').get('customer@viewly.demo.invalid');
