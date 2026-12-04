@@ -366,3 +366,6 @@ body .tal-chat-reply{display:flex;justify-content:space-between;align-items:cent
 body .chat-bubble .tal-chat-quote{border-inline-start:3px solid var(--brand-lilac);padding:7px;background:#88888818;border-radius:6px;margin-bottom:8px;font-size:12px;overflow-wrap:anywhere}body .chat-bubble .tal-chat-deleted{font-style:italic;opacity:.7}body .chat-bubble-meta{flex-wrap:wrap;gap:7px}body .chat-bubble-meta button{font-size:11px;min-height:30px}
 
 body .tal-chat-pinned{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--soft);border-inline-start:3px solid var(--brand-lime);border-radius:10px}body .tal-chat-pinned>.text-btn{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start}body .tal-chat-pinned>.ghost{flex:0 0 auto;font-size:12px}
+
+/* TALOWN / 08 — business documents */
+body .tal-documents{display:grid;gap:12px;padding:18px;border:1px solid var(--line);border-radius:20px;background:var(--surface)}body .tal-documents h3{margin:0;font-size:23px;letter-spacing:-.04em}body .tal-documents textarea{width:100%;min-height:240px;resize:vertical;font-size:14px;line-height:1.55}body .tal-documents .actions{flex-wrap:wrap}body .tal-documents .actions button{min-height:44px}
