@@ -34,7 +34,8 @@ export async function schedulePage(db,{after='',at=Date.now()}={}){
   const s=readSettings(row),id=row.owner;
   if(s.match!=='off'){
    const start=Math.max(Number(row.since_at),s.match==='daily'?midnight-86400000:at-48*3600000),end=s.match==='daily'?midnight:at;
-   const args=[id,start,end,s.currency],conditions=["o.owner<>?","o.created>=?","o.created<?","o.currency=?","o.status='open'","NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=o.owner)"];
+   const profile=await db.query('SELECT legal_status FROM market_profiles WHERE owner=?',id),status=profile?.legal_status||'unknown',allowed=['any',...(['npd','ip_npd'].includes(status)?['npd']:[]),...(['ip','ip_npd'].includes(status)?['ip']:[]),...(['npd','ip','ip_npd','company'].includes(status)?['business']:[]),...(status==='company'?['company']:[])];
+   const args=[id,start,end,s.currency,...allowed],conditions=["o.owner<>?","o.created>=?","o.created<?","o.currency=?","o.legal_requirement IN ("+allowed.map(()=>'?').join(',')+")","o.status='open'","NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=o.owner)"];
    for(const [v,c] of [[s.specialty,'o.specialty=?'],[s.task,'o.task=?'],[s.minimum,'o.budget>=?'],[s.maximum,'o.budget<=?']])if(v){conditions.push(c);args.push(v);}
    if(end>start){
     if(s.match==='daily'){
