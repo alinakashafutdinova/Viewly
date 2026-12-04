@@ -16,7 +16,7 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
  const now=()=>Date.now();
  const optional=(v,max)=>typeof v==='string'&&v.length<=max?v.trim():fail(400,'Проверьте заполнение полей');
  const block=async id=>!!await query('SELECT owner FROM account_blocks WHERE owner=?',id);
- const profile=async id=>query('SELECT owner,name,specialty,bio,rules_version,available FROM market_profiles WHERE owner=?',id);
+ const profile=async id=>query('SELECT owner,name,specialty,bio,rules_version,available,legal_status FROM market_profiles WHERE owner=?',id);
  async function ready(u){const p=await profile(u.id);if(!p||p.rules_version!==RULES_VERSION)fail(409,'Заполните профиль и примите правила площадки');if(secure&&!u.verified_at)fail(403,'Подтвердите электронную почту');return p;}
  const note=(owner,id,kind)=>['INSERT INTO market_notices(id,owner,order_id,kind,created,seen) VALUES(?,?,?,?,?,0)',randomUUID(),owner,id,kind,now()];
  async function card(r,u){const {images,...rest}=r;return {...rest,budget:Number(r.budget),created:Number(r.created),images:JSON.parse(images),mine:r.owner===u.id,assigned:r.worker===u.id};}
@@ -62,6 +62,18 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
   if(p==='/api/market/rules'&&m==='GET'){json(res,{version:RULES_VERSION,rules,categories});return true;}
   if(!p.startsWith('/api/market/'))return false;
   const u=await user(req);
+  const docsRoute=/^\/api\/market\/orders\/([a-f0-9-]{36})\/documents$/.exec(p);
+  if(docsRoute){
+   const id=docsRoute[1],r=await getOrder(id);await visible(r,u);
+   if(!r.worker||![r.owner,r.worker].includes(u.id))fail(404,'Документы недоступны');
+   const kinds=['services','work','nda','acceptance'];
+   if(m==='GET'){json(res,{drafts:await all('SELECT kind,content,updated FROM market_document_drafts WHERE order_id=? AND owner=?',id,u.id)});return true;}
+   if(m!=='PUT')fail(405,'Метод не поддерживается');
+   const release=lock('documents:'+u.id);try{const b=await input(req,65536);if(!kinds.includes(b.kind)||typeof b.content!=='string'||!b.content.trim()||b.content.length>10000||Buffer.byteLength(b.content)>40000)fail(400,'Проверьте вид и объём документа');
+    const old=await query('SELECT updated FROM market_document_drafts WHERE order_id=? AND owner=? AND kind=?',id,u.id,b.kind);
+    const updated=now();if(old)await run('UPDATE market_document_drafts SET content=?,updated=? WHERE order_id=? AND owner=? AND kind=?',b.content,updated,id,u.id,b.kind);else await run('INSERT INTO market_document_drafts(order_id,owner,kind,content,updated) VALUES(?,?,?,?,?)',id,u.id,b.kind,b.content,updated);json(res,{ok:true,updated});return true;
+   }finally{release();}
+  }
   const planRoute=/^\/api\/market\/orders\/([a-f0-9-]{36})\/plan$/.exec(p);
   if(planRoute){
    const id=planRoute[1];
