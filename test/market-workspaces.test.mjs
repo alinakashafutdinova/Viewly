@@ -30,7 +30,7 @@ test('workspace preferences, search, published order and structured offers',asyn
   await worker('/api/market/profile','PUT',{name:'Анна Дизайнер',specialty:'design',bio:'Фирменный стиль и иллюстрация',available:true,accept:true,version:rules.version});
   const people=await customer('/api/market/profiles?q='+encodeURIComponent('АННА стиль')+'&availability=available');
   assert.equal(people.length,1);assert.equal(people[0].name,'Анна Дизайнер');
-  const order=await customer('/api/market/orders','POST',{title:'Логотип для кофейни',description:'Новая айдентика',specialty:'design',task:'logo',currency:'RUB',budget:1500000,deadline:'2099-12-01',images:[]},201);
+  const order=await customer('/api/market/orders','POST',{title:'Логотип для кофейни',description:'Новая айдентика',specialty:'design',task:'logo',currency:'RUB',budget:1500000,deadline:'2099-12-01',images:[],legal_requirement:'npd'},201);
   assert.ok((await customer('/api/market/orders?mine=1&role=customer')).some(x=>x.id===order.id));
   assert.ok(!(await customer('/api/market/orders?role=specialist')).some(x=>x.id===order.id));
   assert.ok((await worker('/api/market/orders?role=specialist&q='+encodeURIComponent('ЛОГОТИП кофейни'))).some(x=>x.id===order.id));
@@ -49,6 +49,12 @@ test('workspace preferences, search, published order and structured offers',asyn
   const profile=await customer('/api/market/profiles/'+workerId);assert.equal(profile.completedCount,0);assert.equal(profile.workerReviewCount,0);assert.equal(profile.customerReviewCount,0);
   const catalog=await customer('/api/market/profiles?q='+encodeURIComponent('АННА'));assert.equal(catalog[0].packageCount,1);assert.equal(catalog[0].completedCount,0);
   const url='/api/market/orders/'+order.id;
+  assert.equal((await customer(url)).legal_requirement,'npd');
+  await worker(url+'/offer','POST',{message:'Предложение',price:1200000,deadline:'2099-11-25'},409);
+  await worker('/api/market/profile','PUT',{name:'Анна Дизайнер',specialty:'design',bio:'Фирменный стиль и иллюстрация',available:true,accept:true,version:rules.version,legal_status:'ip_npd'});
+  assert.equal((await customer('/api/market/profiles/'+workerId)).legal_status,'ip_npd');
+  assert.equal((await customer('/api/market/profiles?legal_status=ip_npd')).length,1);
+  assert.equal((await worker('/api/market/orders?role=specialist&legal_requirement=npd')).length,1);
   await worker(url+'/offer','POST',{message:'Предложение',price:1200000,deadline:'2099-11-25',package_id:randomUUID()},400);
   await worker(url+'/offer','POST',{message:'Предложение',price:1200000,deadline:'2099-11-25',package_id:pack.id});
   const detail=await customer(url);assert.equal(Number(detail.offers[0].price),1200000);assert.equal(detail.offers[0].deadline,'2099-11-25');
@@ -58,6 +64,11 @@ test('workspace preferences, search, published order and structured offers',asyn
   await customer(url+'/assign','POST',{worker:detail.offers[0].worker});
   const assigned=await customer(url);assert.equal(assigned.budget,1200000);assert.equal(assigned.deadline,'2099-11-25');assert.equal(assigned.offers[0].package.title,pack.title);
   const planUrl=url+'/plan',outsider=await create('customer');
+  const docs=url+'/documents';assert.deepEqual((await customer(docs)).drafts,[]);await outsider(docs,'GET',undefined,404);
+  await customer(docs,'PUT',{kind:'services',content:'Черновик договора заказчика'});
+  assert.equal((await customer(docs)).drafts[0].content,'Черновик договора заказчика');assert.deepEqual((await worker(docs)).drafts,[]);
+  await worker(docs,'PUT',{kind:'nda',content:'Личный черновик исполнителя'});await outsider(docs,'PUT',{kind:'nda',content:'Недоступно'},404);
+  await customer(docs,'PUT',{kind:'invalid',content:'Недоступно'},400);
   assert.deepEqual(await customer('/api/realtime/config'),{enabled:false});
   const chat=url+'/chat/'+workerId;await customer(chat,'POST',{message:'Первое сообщение'},201);
   const first=(await worker(chat)).messages[0];await worker(chat,'POST',{message:'Ответ',reply_to:first.id},201);
