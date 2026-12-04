@@ -21,12 +21,37 @@ async function tg(method,body,timeout=15000){
 }
 const send=(chat,text)=>tg('sendMessage',{chat_id:chat,text,link_preview_options:{is_disabled:true}});
 const labels={moderation_withdrawn:['Заказ снят с публикации модератором','Order withdrawn by moderation'],workspace_review:['Работы доступны для согласования','Work ready for review'],plan_submitted:['Этап отправлен на проверку','Stage submitted for review'],plan_approved:['Этап согласован','Stage approved'],plan_changes:['Запрошены правки этапа','Stage changes requested'],offer:['Новый отклик на заказ','New offer on your order'],assigned:['Вы выбраны исполнителем','You were selected for an order'],complete:['Заказ завершён','Order completed'],review:['Новый отзыв','New review'],message:['Новое сообщение по заказу','New order message'],invited:['Вас пригласили в заказ','You were invited to an order'],lead:['Новая заявка из портфолио','New portfolio enquiry'],shared_comment:['Новое замечание к работе','New feedback on your work'],shared_approved:['Работа согласована','Work approved'],shared_changes:['Запрошены правки','Changes requested'],deadline:['Приближается срок заказа','Order deadline approaching'],match:['Новый подходящий заказ','New matching order'],digest:['Ежедневная подборка заказов','Daily order digest']};
+const commands=[{command:'start',description:'Подключить аккаунт'},{command:'help',description:'Меню TALOWN'},{command:'orders',description:'Мои заказы и проекты'},{command:'new',description:'Подходящие открытые заказы'},{command:'unread',description:'Непрочитанные уведомления'},{command:'read',description:'Отметить уведомления прочитанными'},{command:'settings',description:'Настройки уведомлений'},{command:'site',description:'Открыть TALOWN'},{command:'stop',description:'Отключить Telegram'}];
+async function linkedCommand(chat,cmd){
+ const link=await db.query('SELECT l.owner,l.lang FROM telegram_links l WHERE l.chat_id=? AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=l.owner)',chat);
+ if(!link){await send(chat,'Откройте настройки аккаунта TALOWN и создайте ссылку подключения. / Connect in your TALOWN account settings.');return;}
+ const id=link.owner,ru=link.lang==='ru',site=origin.origin+'/?lang='+normalizeLanguage(link.lang);
+ const say=(r,en)=>send(chat,(ru?r:en)+'\n'+site);
+ if(cmd==='/start'||cmd==='/help'){await say('TALOWN · Меню\n/orders — мои заказы и проекты\n/new — открытые заказы по вашим фильтрам\n/unread — уведомления\n/read — отметить уведомления прочитанными\n/settings — настройки\n/site — открыть сайт\n/stop — отключить бота','TALOWN · Menu\n/orders — your orders and projects\n/new — matching open orders\n/unread — notifications\n/read — mark notifications read\n/settings — preferences\n/site — open website\n/stop — disconnect');return;}
+ if(cmd==='/site'){await say('Открыть TALOWN','Open TALOWN');return;}
+ if(cmd==='/orders'){
+  const row=await db.query("SELECT SUM(CASE WHEN o.owner=? AND o.status='open' THEN 1 ELSE 0 END) AS published,SUM(CASE WHEN o.owner=? AND o.status='active' THEN 1 ELSE 0 END) AS customer_active,SUM(CASE WHEN o.worker=? AND o.status='active' THEN 1 ELSE 0 END) AS worker_active FROM market_orders o WHERE (o.owner=? OR o.worker=?) AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=o.owner OR b.owner=o.worker)",id,id,id,id,id);
+  await say('Мои заказы\nОпубликовано: '+Number(row.published||0)+'\nВ работе как заказчик: '+Number(row.customer_active||0)+'\nВ работе как исполнитель: '+Number(row.worker_active||0),'My orders\nPublished: '+Number(row.published||0)+'\nActive as customer: '+Number(row.customer_active||0)+'\nActive as specialist: '+Number(row.worker_active||0));return;
+ }
+ if(cmd==='/new'||cmd==='/settings'){
+  const prefs=readSettings(await db.query('SELECT settings FROM notification_prefs WHERE owner=?',id));
+  if(cmd==='/settings'){await say('Telegram: '+(prefs.telegram?'включён':'выключен')+'\nПодборка заказов: '+({off:'выключена',instant:'по мере появления',daily:'ежедневно'}[prefs.match])+'\nИзменить фильтры и события можно в настройках аккаунта на сайте.','Telegram: '+(prefs.telegram?'on':'off')+'\nOrder digest: '+prefs.match+'\nChange filters and events in your account settings.');return;}
+  const profile=await db.query('SELECT legal_status FROM market_profiles WHERE owner=?',id),status=profile?.legal_status||'unknown',allowed=['any',...(['npd','ip_npd'].includes(status)?['npd']:[]),...(['ip','ip_npd'].includes(status)?['ip']:[]),...(['npd','ip','ip_npd','company'].includes(status)?['business']:[]),...(status==='company'?['company']:[])];
+  const args=[id,...allowed],where=["o.status='open'","o.owner<>?","o.legal_requirement IN ("+allowed.map(()=>'?').join(',')+")","NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=o.owner)"];
+  if(prefs.match!=='off'){for(const [v,c] of [[prefs.currency,'o.currency=?'],[prefs.specialty,'o.specialty=?'],[prefs.task,'o.task=?'],[prefs.minimum,'o.budget>=?'],[prefs.maximum,'o.budget<=?']])if(v){where.push(c);args.push(v);}}
+  const count=Number((await db.query('SELECT COUNT(*) n FROM market_orders o WHERE '+where.join(' AND '),...args)).n);
+  await say('Доступные открытые заказы: '+count+(prefs.match==='off'?'\nПерсональная подборка выключена.':'\nУчтены ваши фильтры подборки и заявленный статус.'),'Available open orders: '+count+(prefs.match==='off'?'\nPersonal matching is disabled.':'\nYour matching filters and declared status are applied.'));return;
+ }
+ if(cmd==='/read'){await db.transaction([['UPDATE market_notices SET seen=1 WHERE owner=? AND EXISTS (SELECT 1 FROM telegram_links l WHERE l.owner=? AND l.chat_id=?)',id,id,chat],['UPDATE notification_events SET seen=1 WHERE owner=? AND EXISTS (SELECT 1 FROM telegram_links l WHERE l.owner=? AND l.chat_id=?)',id,id,chat]]);await say('Уведомления отмечены прочитанными. Сообщения в чатах не изменены.','Notifications marked read. Chat messages are unchanged.');return;}
+ if(cmd==='/unread'){const [market,smart]=await Promise.all([db.query('SELECT COUNT(*) n FROM market_notices WHERE owner=? AND seen=0',id),db.query('SELECT COUNT(*) n FROM notification_events WHERE owner=? AND seen=0',id)]);await say('Уведомления: '+Number(market.n)+'\nПодборки и напоминания: '+Number(smart.n),'Notifications: '+Number(market.n)+'\nMatches and reminders: '+Number(smart.n));return;}
+ await say('Команды доступны в /help.','See /help for commands.');
+}
 async function update(u){
  const m=u.message;if(!m||m.chat?.type!=='private'||!m.from||m.from.id!==m.chat.id||typeof m.text!=='string')return;
  const chat=String(m.chat.id);if(!/^\d{1,20}$/.test(chat))return;
  if(m.text.trim()==='/stop'){await db.run('DELETE FROM telegram_links WHERE chat_id=?',chat);await send(chat,'Уведомления отключены / Notifications disabled.');return;}
  const start=/^\/start ([A-Za-z0-9_-]{43})$/.exec(m.text.trim());
- if(!start){if(m.text.trim()==='/start')await send(chat,'Откройте настройки аккаунта Talown и создайте ссылку подключения. / Open your Talown account settings to connect.');return;}
+ if(!start){if(/^\/[a-z]+$/.test(m.text.trim()))await linkedCommand(chat,m.text.trim());return;}
  const digest=hash(start[1]),pair=await db.query('SELECT owner,lang FROM telegram_pairs WHERE digest=? AND expires>?',digest,Date.now());
  if(!pair){await send(chat,'Ссылка устарела. / Link expired.');return;}
  if(await db.query('SELECT owner FROM telegram_links WHERE chat_id=? OR owner=?',chat,pair.owner)){await send(chat,'Сначала отключите прежнюю привязку. / Disconnect the existing link first.');return;}
@@ -35,7 +60,7 @@ async function update(u){
  ['DELETE FROM telegram_pairs WHERE digest=?',digest]
  ]);}catch{await send(chat,'Не удалось подключить. / Could not connect.');return;}
  const linked=await db.query('SELECT owner FROM telegram_links WHERE chat_id=?',chat);
- await send(chat,linked?.owner===pair.owner?'Talown подключён. / Talown connected. /stop — отключить.':'Ссылка недоступна. / Link unavailable.');
+ await send(chat,linked?.owner===pair.owner?'TALOWN подключён. / TALOWN connected. /help — меню, /stop — отключить.':'Ссылка недоступна. / Link unavailable.');
 }
 async function deliver(){
  const cutoff=Date.now()-48*3600000;
@@ -59,6 +84,7 @@ async function deliver(){
 
 try{
  const me=await tg('getMe',{});if(me.username?.toLowerCase()!==username.toLowerCase())throw Error('Bot username does not match token');
+ try{await tg('setMyCommands',{commands});}catch{console.warn('TALOWN Telegram command menu unavailable');}
  console.log('Talown Telegram worker started');
  while(running){try{const updates=await tg('getUpdates',{offset,timeout:10,allowed_updates:['message']},15000);for(const u of updates){try{await update(u);}catch{console.error('Telegram update processing failed');}offset=u.update_id+1;}await deliver();}catch(e){console.error('Telegram worker request failed');await delay(Math.max(3,e.retry||0)*1000);}}
 }catch{console.error('Telegram worker initialization failed');process.exitCode=1;}finally{await db.close();}
