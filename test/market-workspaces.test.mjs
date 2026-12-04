@@ -64,6 +64,7 @@ test('workspace preferences, search, published order and structured offers',asyn
   await customer(url+'/assign','POST',{worker:detail.offers[0].worker});
   const assigned=await customer(url);assert.equal(assigned.budget,1200000);assert.equal(assigned.deadline,'2099-11-25');assert.equal(assigned.offers[0].package.title,pack.title);
   const planUrl=url+'/plan',outsider=await create('customer');
+  await outsider('/api/market/profile','PUT',{name:'Посторонний участник',specialty:'other',bio:'',available:false,accept:true,version:rules.version});
   const docs=url+'/documents';assert.deepEqual((await customer(docs)).drafts,[]);await outsider(docs,'GET',undefined,404);
   await customer(docs,'PUT',{kind:'services',content:'Черновик договора заказчика'});
   assert.equal((await customer(docs)).drafts[0].content,'Черновик договора заказчика');assert.deepEqual((await worker(docs)).drafts,[]);
