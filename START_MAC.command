@@ -22,12 +22,13 @@ echo "1 — демо с заказами и администратором (па
 echo "2 — обычный локальный сайт"
 read -r -p "Выберите режим [1]: " mode
 case "${mode:-1}" in
-  1) args=(run demo -- --admin);;
-  2) args=(start);;
+  1) args=(scripts/demo.mjs --admin);;
+  2) args=(server.mjs);;
   *) echo "Неизвестный режим"; exit 1;;
 esac
-export HOST=127.0.0.1 PORT=3000
-unset DATABASE_URL
+export HOST=127.0.0.1 PORT=3000 VIEWLY_ORIGIN=http://127.0.0.1:3000 DATABASE_URL=''
+env_args=()
+if [[ -f .env ]]; then env_args=(--env-file=.env); fi
 (
   for ((i=0;i<180;i++)); do
     if curl -fsS --max-time 1 http://127.0.0.1:3000/api/health >/dev/null 2>&1; then
@@ -40,4 +41,4 @@ unset DATABASE_URL
 watcher=$!
 trap 'kill "$watcher" 2>/dev/null || true' EXIT
 echo "Для остановки сервера нажмите Ctrl+C."
-npm "${args[@]}"
+node "${env_args[@]}" "${args[@]}"
