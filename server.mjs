@@ -573,7 +573,7 @@ const app=http.createServer(async(req,res)=>{
     }
     if(p==='/api/notifications/read'&&m==='POST'){const u=await user(req);await run('UPDATE notification_events SET seen=1 WHERE owner=?',u.id);return json(res,{ok:true});}
     if(p==='/api/account/telegram'&&['GET','POST','DELETE'].includes(m)){
-      const u=await user(req),bot=process.env.VIEWLY_TELEGRAM_BOT||'',enabled=/^[A-Za-z0-9_]{5,32}$/.test(bot)&&bot.toLowerCase().endsWith('bot');
+      const u=await user(req),bot=process.env.VIEWLY_TELEGRAM_BOT||'',enabled=/^[A-Za-z0-9_]{5,32}$/.test(bot)&&bot.toLowerCase().endsWith('bot')&&/^\d+:[A-Za-z0-9_-]+$/.test(process.env.VIEWLY_TELEGRAM_TOKEN||'');
       if(m==='GET')return json(res,{enabled,linked:!!await query('SELECT owner FROM telegram_links WHERE owner=?',u.id)});
       unlock=lock(u.id);
       if(m==='DELETE'){await transaction([['DELETE FROM telegram_pairs WHERE owner=?',u.id],['DELETE FROM telegram_links WHERE owner=?',u.id]]);return json(res,{ok:true});}
