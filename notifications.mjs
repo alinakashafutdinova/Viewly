@@ -23,10 +23,10 @@ export function allowTelegram(s,kind){
 }
 export function eventStatement(owner,kind,ref,at=Date.now(),quantity=1){return ['INSERT INTO notification_events(id,owner,kind,ref,quantity,created,seen,telegram_done) VALUES(?,?,?,?,?,?,0,0)',randomUUID(),owner,kind,ref,quantity,at];}
 async function add(db,owner,kind,ref,at,quantity=1){
- if(await db.query('SELECT id FROM notification_events WHERE owner=? AND kind=? AND ref=?',owner,kind,ref))return;
- try{await db.run(...eventStatement(owner,kind,ref,at,quantity));}catch(e){if(!['ER_DUP_ENTRY','SQLITE_CONSTRAINT_UNIQUE'].includes(e.code))throw e;}
+ if(await db.query('SELECT id FROM notification_events WHERE owner=? AND kind=? AND ref=?',owner,kind,ref))return false;
+ try{await db.run(...eventStatement(owner,kind,ref,at,quantity));return true;}catch(e){if(!['ER_DUP_ENTRY','SQLITE_CONSTRAINT_UNIQUE'].includes(e.code))throw e;return false;}
 }
-export async function schedulePage(db,{after='',at=Date.now()}={}){
+export async function schedulePage(db,{after='',at=Date.now(),onEvent=()=>{}}={}){
  const rows=await db.all('SELECT p.owner,p.settings,p.since_at FROM notification_prefs p WHERE p.owner>? AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=p.owner) ORDER BY p.owner LIMIT 50',after);
  const today=new Date(at).toISOString().slice(0,10),tomorrow=new Date(at+86400000).toISOString().slice(0,10);
  const midnight=Date.parse(today+'T00:00:00Z');
@@ -42,17 +42,17 @@ export async function schedulePage(db,{after='',at=Date.now()}={}){
       const key=new Date(midnight-86400000).toISOString().slice(0,10);
       if(!await db.query("SELECT id FROM notification_events WHERE owner=? AND kind='digest' AND ref=?",id,key)){
        const count=Number((await db.query('SELECT COUNT(*) n FROM market_orders o WHERE '+conditions.join(' AND '),...args)).n);
-       if(count)await add(db,id,'digest',key,at,count);
+       if(count&&await add(db,id,'digest',key,at,count))onEvent(id,'digest');
       }
     }else{
       const matches=await db.all("SELECT o.id FROM market_orders o WHERE "+conditions.join(' AND ')+" AND NOT EXISTS (SELECT 1 FROM notification_events n WHERE n.owner=? AND n.kind='match' AND n.ref=o.id) ORDER BY o.created DESC,o.id LIMIT 20",...args,id);
-      for(const match of matches)await add(db,id,'match',match.id,at);
+      for(const match of matches)if(await add(db,id,'match',match.id,at))onEvent(id,'match');
     }
    }
   }
   if(s.reminders){
     const deadlines=await db.all("SELECT o.id FROM market_orders o WHERE (o.owner=? OR o.worker=?) AND o.status='active' AND o.deadline>=? AND o.deadline<=? AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE b.owner=o.owner OR b.owner=o.worker) AND NOT EXISTS (SELECT 1 FROM notification_events n WHERE n.owner=? AND n.kind='deadline' AND n.ref=o.id) ORDER BY o.deadline,o.id LIMIT 30",id,id,today,tomorrow,id);
-    for(const order of deadlines)await add(db,id,'deadline',order.id,at);
+    for(const order of deadlines)if(await add(db,id,'deadline',order.id,at))onEvent(id,'deadline');
   }
  }
  return rows.length===50?rows.at(-1).owner:'';
