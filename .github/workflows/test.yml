@@ -1,0 +1,71 @@
+name: Viewly tests
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, mysql]
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-root
+          MYSQL_DATABASE: viewly_test
+          MYSQL_USER: viewly_test
+          MYSQL_PASSWORD: ci-only-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s --health-timeout=5s --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --no-audit --no-fund
+      - run: python -m venv .venv
+      - run: .venv/bin/python -m pip install -r requirements.txt
+      - run: node --check server.mjs && node --check db.mjs && node --check public/app.js && node --check portfolio.mjs && node --check public/portfolio.js && node --check plans.mjs && node --check mail.mjs && node --check i18n.mjs && node --check languages.mjs && node --check market.mjs && node --check notifications.mjs && node --check scripts/notifications-worker.mjs && node --check scripts/telegram-bot.mjs && node --check public/sw.js && node --check scripts/admin-plans.mjs && node --check scripts/admin-role.mjs
+      - run: npm test
+        env:
+          DATABASE_URL: ${{ matrix.database == 'mysql' && 'mysql://viewly_test:ci-only-password@127.0.0.1:3306/viewly_test' || '' }}
+      - name: Install Chromium
+        if: matrix.database == 'sqlite'
+        run: npx playwright install --with-deps chromium
+      - name: Browser smoke
+        if: matrix.database == 'sqlite'
+        run: npm run test:browser
+      - name: Save UI screenshots
+        if: always() && matrix.database == 'sqlite'
+        uses: actions/upload-artifact@v4
+        with:
+          name: viewly-ui-screenshots
+          path: test-artifacts/*.png
+          if-no-files-found: ignore
+  office:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m venv .venv
+      - run: .venv/bin/python -m pip install python-docx python-pptx
+      - run: docker build -f Dockerfile.renderer -t viewly-renderer:0.4 .
+      - run: node scripts/office-smoke.mjs

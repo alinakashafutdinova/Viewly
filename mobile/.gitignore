@@ -1,0 +1,7 @@
+.gradle/
+**/build/
+**/Generated/
+*.xcodeproj/
+*.zip
+local.properties
+**/Assets.xcassets/

@@ -1,0 +1,28 @@
+name: Viewly
+options:
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  Viewly:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.viewly.mobile
+        MARKETING_VERSION: 0.8.7
+        CURRENT_PROJECT_VERSION: 807
+        SWIFT_VERSION: "5.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGNING_ALLOWED: NO
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: Talown
+        UILaunchScreen: {}
+        ViewlyOrigin: "$(VIEWLY_ORIGIN)"
+        WKAppBoundDomains: ["$(VIEWLY_HOST)"]
+        NSPhotoLibraryUsageDescription: Select photos for your orders and portfolio.
+        NSCameraUsageDescription: Take photos to add to your orders and portfolio.
+        NSMicrophoneUsageDescription: Record media only when you choose to attach it.

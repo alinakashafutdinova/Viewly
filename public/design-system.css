@@ -1,0 +1,377 @@
+/* Viewly component system v1 — application chrome only.
+   Public portfolio themes retain their own independent styles. */
+:root{
+ --control-height:44px;--control-radius:12px;--control-pad:16px;
+ --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;
+ --radius-sm:8px;--radius-md:12px;--radius-lg:18px;--radius-xl:24px;
+ --focus-ring:var(--accent);--control-bg:var(--surface);
+ --success-bg:#e9f4ed;--success-ink:#245c3c;--warning-bg:#fff0d9;--warning-ink:#794808;
+ --neutral-bg:#efedf2;--neutral-ink:#62596c;--danger-bg:#fbe8ee;
+ --control-motion:150ms;--card-shadow:0 2px 6px #28213908;
+}
+html[data-theme=dark]{--success-bg:#233c31;--success-ink:#afe5c5;--warning-bg:#463721;--warning-ink:#ffdc9b;--neutral-bg:#302c38;--neutral-ink:#d7cfe3;--danger-bg:#492b38;--card-shadow:0 2px 6px #0002}
+body{font-feature-settings:"kern";text-rendering:optimizeLegibility}
+body button,body input,body select,body textarea{font-family:inherit}
+body button{line-height:1.35;touch-action:manipulation;transition:background var(--control-motion),border-color var(--control-motion),color var(--control-motion),box-shadow var(--control-motion)}
+body button:hover:not(:disabled){transform:none;filter:none}
+body button:not(.ghost):not(.text-btn):not(.tab):not(.nav-item):not(.discovery-tab):not(.launchpad-item):not(.v-category):not(.wizard-choice):not(.language-choice):not(.thumbnail):not(.viewer-thumb):not(.close):hover:not(:disabled){box-shadow:inset 0 0 0 100px #0000000c}
+body button.ghost:hover:not(:disabled){border-color:var(--accent)}
+body button:disabled{opacity:.52;cursor:not-allowed}
+body :is(button,a,input,select,textarea,summary):focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px}
+body :is(input,textarea,select):focus{border-color:var(--accent)}
+body :is(input,textarea)::placeholder{color:var(--muted);opacity:.88}
+body :is(input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]):not([type=hidden]),select,textarea){border-radius:var(--control-radius);max-width:100%}
+body :is(input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]):not([type=hidden]),select){min-height:var(--control-height)}
+body textarea{min-height:88px;resize:vertical;line-height:1.5}
+body :is(input[type=checkbox],input[type=radio]){width:18px;height:18px;flex:none;accent-color:var(--accent)}
+body :is(.actions, .dialog-heading, .role-home-section-head){gap:var(--space-2)}
+body :is(.actions,.dash-heading,.dialog-heading,.media-dialog-footer,.chat-composer-actions) > button:not(.text-btn):not(.close),
+body :is(.project,.file,.market-card,.specialist-card,.admin-order-row,.admin-user,.crm-deal,.role-order-row) .actions > button:not(.text-btn):not(.close),
+body :is(form, .role-home-actions) > button:not(.text-btn):not(.close),
+body .module-tabs > button,body .role-switch > button{min-height:var(--control-height);border-radius:var(--control-radius);padding:10px var(--control-pad);font-size:13px;font-weight:650;white-space:normal;overflow-wrap:anywhere}
+body .close{display:inline-grid;place-items:center;min-width:44px;width:44px;min-height:44px;padding:0;border-radius:var(--control-radius);flex:none;font-size:23px}
+body .text-btn{min-height:32px;padding:5px 3px;text-decoration:none}
+body .text-btn:hover:not(:disabled){text-decoration:underline;text-underline-offset:3px}
+body button.danger{background:var(--danger-bg);color:var(--danger);border-color:transparent}
+body button.danger:hover:not(:disabled){border-color:var(--danger)}
+body :is(.panel,.project,.market-card,.specialist-card,.crm-stat,.stats article,.role-home-panel,.specialist-home){border-radius:var(--radius-lg);box-shadow:var(--card-shadow)}
+body :is(.market-card,.specialist-card,.project,.role-home-panel){padding:var(--space-5)}
+body .project .actions button,body .file .actions button{min-height:44px;font-size:13px;padding:9px 12px}
+body .project-cover{border-radius:var(--radius-md)}
+body .project :is(h3,p),body .market-card :is(h3,p){overflow-wrap:anywhere}
+body .dash-heading{gap:var(--space-5);margin-bottom:var(--space-6)}
+body .dash-heading h1{font-size:clamp(32px,3.8vw,48px);letter-spacing:-.055em;line-height:1.08}
+body .dash-heading p{font-size:14px;line-height:1.6}
+body .dash-heading .eyebrow{letter-spacing:.1em}
+body .status[data-status]{font-size:11px;font-weight:650;border-radius:999px;white-space:normal;line-height:1.3}
+body .status[data-status=open]{color:var(--accent);background:var(--soft)}
+body .status[data-status=active],body .status[data-status=changes]{color:var(--warning-ink);background:var(--warning-bg)}
+body .status[data-status=completed],body .status[data-status=approved]{color:var(--success-ink);background:var(--success-bg)}
+body .status[data-status=cancelled],body .status[data-status=pending]{color:var(--neutral-ink);background:var(--neutral-bg)}
+body dialog:not(.viewer):not(.market-chat-dialog){border-radius:var(--radius-xl);padding:var(--space-6);max-height:calc(100dvh - 32px);overscroll-behavior:contain}
+body dialog::backdrop{background:#1b152caa;backdrop-filter:blur(3px)}
+body .dialog-heading{align-items:flex-start;margin-bottom:var(--space-5)}
+body .dialog-heading h2{font-size:clamp(20px,3vw,26px);overflow-wrap:anywhere}
+body .dialog-heading>div{min-width:0}
+body .dialog-heading p{font-size:13px;margin-top:5px}
+body dialog:not(.viewer) form label{gap:6px;margin-bottom:12px}
+body dialog .error:not(:empty){border-radius:var(--radius-md);background:var(--danger-bg);padding:10px 12px}
+body .module-tabs,body .role-switch{gap:4px;border-radius:var(--radius-md)}
+body .module-tabs button[aria-pressed=true],body .role-switch button[aria-pressed=true]{color:var(--accent);background:var(--surface);border-color:var(--line)}
+body .workspace-nav button{min-height:44px;border-radius:var(--control-radius);font-size:13px;font-weight:650}
+body .workspace-nav button.nav-current{color:var(--accent);background:var(--soft)}
+body .workspace-nav button:focus-visible{outline-offset:0}
+body .workspace-nav-note{font-size:11px}
+body[data-workspace=yes] .topbar{gap:12px}
+body[data-workspace=yes] .top-actions button{min-height:40px;border-radius:var(--control-radius);padding:8px 11px;font-size:12px}
+body[data-workspace=yes] .topbar .header-label{display:none}
+body .chat-inbox-row:hover:not(:disabled){border-color:var(--line);background:var(--soft)}
+body .chat-content textarea{min-height:64px}
+body .chat-bubble-meta .text-btn{min-height:24px;font-size:10px}
+body .project[data-project-id],body .admin-section,body .editor-group{scroll-margin-top:80px}
+@media(min-width:701px){
+ body .workspace-nav:not([hidden]){position:sticky;top:0;z-index:20;box-shadow:0 3px 12px #2821390a}
+ body .workspace-nav button{padding:10px 16px}
+}
+@media(min-width:701px) and (max-width:1150px){
+ body[data-workspace=yes] .topbar #mobileMenu:not([hidden]){display:inline-flex;margin-inline-start:auto;min-height:44px}
+ body[data-workspace=yes] .topbar #headerActions{display:none;flex:1 0 100%;max-width:100%;padding:12px 0 0;border-top:1px solid var(--line);flex-wrap:wrap}
+ body[data-workspace=yes][data-menu=open] .topbar #headerActions{display:flex}
+}
+@media(max-width:700px){
+ body .workspace-nav:not([hidden]){grid-template-columns:repeat(5,minmax(0,1fr))}
+ body[data-work-mode=customer] .workspace-nav:not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr))}
+ body .workspace-nav button{position:relative;min-height:60px;font-size:11px;line-height:1.15;padding:6px 2px;gap:4px;min-width:0}
+ body .workspace-nav button .nav-icon{width:22px;height:22px}
+ body #chatNavUnread{position:absolute;inset:2px calc(50% - 23px) auto auto}
+ body .dash-heading{align-items:flex-start;gap:12px}
+ body .dash-heading h1{font-size:clamp(29px,7vw,38px)}
+ body .dash-heading p{font-size:13px}
+ body :is(.market-card,.specialist-card,.project,.role-home-panel){padding:var(--space-4)}
+ body .market-layout .module-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+ body .market-layout .module-tabs button{flex:none;white-space:nowrap;min-height:44px;padding:9px 13px}
+ body dialog:not(.viewer):not(.market-chat-dialog){width:min(calc(100% - 20px), var(--dialog-width, 600px));max-width:calc(100% - 20px);padding:16px;max-height:calc(100dvh - 20px);border-radius:18px}
+ body dialog:not(.viewer) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px}
+ body .viewer .viewer-controls{overflow-x:auto;justify-content:flex-start}
+ body .viewer .viewer-controls button{flex:none}
+ body .viewer .viewer-head{gap:6px}
+ body .viewer .viewer-head .close{width:40px;min-width:40px;min-height:40px}
+ body .project .actions button{flex:1 1 125px}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+
+/* Structured order details and offer cards */
+body #marketDetailDialog{width:min(720px,calc(100% - 24px))}
+body #marketDetail{gap:16px}
+body .order-detail-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+body .order-detail-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+body .order-detail-metrics>div{display:grid;gap:6px;min-width:0;background:var(--soft);border:1px solid var(--line);border-radius:var(--radius-md);padding:16px}
+body .order-detail-metrics strong{font-size:clamp(17px,2.4vw,25px);line-height:1.2;letter-spacing:-.03em;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+body .order-detail-section{display:grid;gap:12px;border:1px solid var(--line);border-radius:var(--radius-lg);padding:16px;min-width:0}
+body .order-detail-section h3{font-size:18px;letter-spacing:-.025em}
+body .order-detail-section .market-description{line-height:1.65;color:var(--ink);font-size:14px}
+body .order-detail-section .market-photo-list{margin:0}
+body .order-person-row{display:flex;align-items:center;gap:10px;min-width:0}
+body .order-person-row>div{display:grid;gap:2px;flex:1;min-width:0;overflow-wrap:anywhere}
+body .order-person-row>button{flex:none;min-height:44px;font-size:12px}
+body .order-offer{display:grid;gap:12px;border-top:1px solid var(--line);padding-top:12px}
+body .order-offer-head{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}
+body .order-offer-head button{font-size:14px;min-width:0;overflow-wrap:anywhere}
+body .order-offer p{white-space:pre-wrap;overflow-wrap:anywhere}
+body .order-offer .actions button{flex:1 1 135px}
+body .order-detail-more{padding:10px 0;border-top:1px solid var(--line)}
+body .order-detail-more summary{cursor:pointer;min-height:44px;padding:12px 0;font-size:13px;font-weight:650;color:var(--muted)}
+body .order-detail-more button{min-height:44px;margin:6px 6px 0 0}
+@media(max-width:480px){body .order-detail-section{padding:12px}body .order-detail-metrics>div{padding:12px}body .order-person-row .chat-peer-avatar{width:36px;height:36px}body .order-person-row>button{max-width:42%;padding:8px 10px;white-space:normal}}
+
+/* Keyboard-accessible icon targets and readable workspace controls. */
+body .specialist-fav:focus-visible,body .workspace-nav button:focus-visible{outline-offset:1px}body .workspace-nav button.nav-current .nav-icon{stroke-width:2.1}body .status[data-status=active]{border:1px solid transparent}body #marketDetailDialog .dialog-heading{margin-bottom:20px}body .order-person-row>button{border-radius:var(--control-radius)}
+
+/* TALOWN / 01 — Talent + Own. Brand surface, not user portfolio themes. */
+:root{--brand-ink:#191B21;--brand-paper:#F6F5F0;--brand-lilac:#A89AD7;--brand-lime:#C6DF5C;--brand-sky:#CDE9EF;--brand-violet:#7047DB}
+body .brand{gap:7px;letter-spacing:-.07em;font-weight:800;line-height:1}
+body .brand .mark{background:var(--brand-ink);color:var(--brand-lilac);width:38px;height:38px;border-radius:11px;margin:0}
+body .brand .mark svg{width:34px;height:34px}
+body .brand-word{display:inline-flex;align-items:baseline;color:var(--ink)}
+body .brand-word>span{font-weight:550;letter-spacing:-.075em}
+body .brand-word>i{font-style:normal;color:var(--accent)}
+body[data-screen=welcome] .landing{max-width:1440px}
+body .landing-hero{position:relative;isolation:isolate;border-radius:32px;background:var(--brand-lilac);color:var(--brand-ink);margin-top:22px;padding:clamp(26px,4vw,60px);gap:clamp(22px,4vw,58px);overflow:hidden}
+body .landing-hero .hero-copy{position:relative;z-index:1;min-width:0}
+body .landing-hero .hero-kicker{background:transparent;color:var(--brand-ink);border-color:#191b2138;max-width:100%;font-size:11px}
+body .landing-hero .live-dot{background:var(--brand-ink)}
+body .landing-hero h1{font-size:clamp(46px,6.2vw,91px);line-height:.96;font-weight:850;letter-spacing:-.075em;color:var(--brand-ink);margin:22px 0}
+body .landing-hero h1 em{color:var(--brand-ink);font-weight:550}
+body .hero-period{color:var(--brand-ink)}
+body .landing-hero .hero-copy p,body .landing-hero .hero-meta{color:var(--brand-ink)}
+body .landing-hero #heroStart{background:var(--brand-ink);color:var(--brand-paper);border-color:var(--brand-ink)}
+body .landing-hero #heroDemo,body .landing-hero .v-hero-choices button{color:var(--brand-ink);background:transparent;border-color:#191b2166}
+body .landing-hero .hero-orbit{opacity:.22;color:var(--brand-ink);z-index:-1}
+body .landing-hero .hero-showcase{color:var(--brand-ink);background:var(--brand-paper);border:1px solid #191b2133;box-shadow:0 12px 30px #191b2114;border-radius:24px}
+body .hero-showcase .brand-spark{color:var(--brand-ink);background:var(--brand-lilac);width:58px;height:58px;border-radius:18px;display:grid;place-items:center;right:-11px;top:-12px;transform:rotate(8deg);z-index:3}
+body .brand-spark svg{width:48px;height:48px}
+body .hero-showcase .showcase-note{background:var(--brand-lime);color:var(--brand-ink)}
+body .hero-showcase .showcase-note small{color:var(--brand-ink)}
+body .brand-origin{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr) 100px;align-items:center;gap:24px;padding:clamp(18px,3vw,34px);margin:16px 0 24px;background:var(--brand-ink);color:var(--brand-paper);border-radius:24px}
+body .brand-origin-word{display:flex;align-items:baseline;gap:10px;font-size:clamp(38px,5vw,76px);font-weight:800;letter-spacing:-.08em;line-height:1}
+body .brand-origin-word span:last-child{color:var(--brand-lime)}
+body .brand-origin-word i{font-style:normal;font-size:.55em;font-weight:400;color:var(--brand-lilac)}
+body .brand-origin h2{color:var(--brand-paper);font-size:clamp(21px,2.4vw,34px);letter-spacing:-.035em;margin:8px 0}
+body .brand-origin .eyebrow{color:var(--brand-lilac)}
+body .brand-origin p{color:#d8d5e0;font-size:14px}
+body .brand-origin-mark{color:var(--brand-lilac);display:block;transform:rotate(-8deg)}
+body .v-path{background:var(--brand-sky);color:var(--brand-ink);border:0;box-shadow:none}
+body .v-path-pro{background:var(--brand-lime)}
+body .v-path p,body .v-path .eyebrow{color:var(--brand-ink)}
+body .v-path .v-path-icon{background:var(--brand-paper);color:var(--brand-ink)}
+body .v-path button:not(.ghost){background:var(--brand-ink);color:var(--brand-paper)}
+body .v-path button.ghost{color:var(--brand-ink);background:transparent;border-color:#191b2155}
+body .landing-section .section-intro h2{font-weight:790;letter-spacing:-.055em}
+body .landing-cta{background:var(--brand-ink);color:var(--brand-paper)}
+body .landing-cta p{color:var(--brand-paper)}
+body .landing-cta button{background:var(--brand-lime);color:var(--brand-ink)}
+body .auth-story{background:var(--brand-ink);color:var(--brand-paper)}
+body .auth-story em,body .auth-story .eyebrow{color:var(--brand-lime)}
+@media(max-width:1050px){body .landing-hero{grid-template-columns:1fr}body .brand-origin{grid-template-columns:minmax(0,.75fr) minmax(0,1fr)}body .brand-origin-mark{display:none}}
+@media(max-width:600px){body .landing-hero{padding:24px 16px;border-radius:22px;margin-top:12px}body .landing-hero h1{font-size:clamp(44px,11vw,70px)}body .brand-origin{grid-template-columns:1fr;gap:10px;border-radius:18px}body .brand-origin-word{font-size:50px}body .hero-showcase .brand-spark{right:-4px;top:-7px;width:44px;height:44px}body .brand-spark svg{width:38px;height:38px}}
+
+/* TALOWN / 02 — Talent Universe. Approved direction, vector reconstruction. */
+body .brand{gap:8px;font-weight:900;letter-spacing:-.075em}
+body .brand .mark{color:var(--brand-paper);background:var(--brand-ink)}
+body .brand .mark svg{width:36px;height:36px}
+body .brand-word>span{font-weight:inherit;letter-spacing:inherit}
+body .brand-word>i{color:var(--ink)}
+html[data-theme=dark] body .brand-word>span{color:var(--brand-lime)}
+body .landing-hero{background:var(--brand-ink);color:var(--brand-paper)}
+body .landing-hero .hero-kicker{color:var(--brand-paper);border-color:#f6f5f055}
+body .landing-hero .live-dot{background:var(--brand-lime)}
+body .landing-hero h1{color:var(--brand-paper);font-weight:900}
+body .landing-hero h1 em{color:var(--brand-lime);font-weight:inherit}
+body .hero-period{color:var(--brand-lilac)}
+body .landing-hero .hero-copy p,body .landing-hero .hero-meta{color:var(--brand-paper)}
+body .landing-hero #heroStart{background:var(--brand-lime);color:var(--brand-ink);border-color:var(--brand-lime);box-shadow:none}
+body .landing-hero #heroDemo,body .landing-hero .v-hero-choices button{color:var(--brand-paper);background:transparent;border-color:#f6f5f077}
+body .landing-hero #heroDemo:hover,body .landing-hero .v-hero-choices button:hover{background:#ffffff14}
+body .landing-hero button:focus-visible{outline:3px solid var(--brand-lilac);outline-offset:3px}
+body .landing-hero .hero-orbit{color:var(--brand-lilac);opacity:.2}
+body .hero-showcase::before{background:none}
+body .hero-showcase .showcase-label{color:var(--brand-ink)}
+body .hero-showcase .showcase-edition{color:var(--brand-ink)}
+body .hero-showcase .brand-spark{color:var(--brand-paper);background:var(--brand-ink);transform:none}
+body .brand-origin{background:var(--brand-ink)}
+body .brand-origin-word{font-weight:900;gap:6px}
+body .brand-origin-mark{transform:none}
+body .brand-origin-mark svg{display:block;width:100%;height:auto}
+body .v-path{border-radius:24px}
+body .v-path-pro{background:var(--brand-lime)}
+body .auth-story em{color:var(--brand-lilac)}
+@media(max-width:600px){body .brand .mark svg{width:32px;height:32px}body .v-path{border-radius:18px}}
+
+/* TALOWN / 03 — marketplace controls */
+body .v-mode-bar{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px 18px;gap:12px}
+body .role-switch{gap:4px;padding:4px;background:var(--soft);border-radius:14px}
+body .role-switch>button[aria-pressed=true]{background:var(--brand-ink);color:var(--brand-paper);border-color:transparent}
+html[data-theme=dark] body .role-switch>button[aria-pressed=true]{background:var(--brand-lime);color:var(--brand-ink)}
+body input[type=date]{appearance:auto;-webkit-appearance:auto;color:var(--ink);background:var(--surface);border:1px solid var(--line);padding:10px 12px;min-height:44px;border-radius:12px;font:inherit;width:100%;min-width:0}
+body input[type=date]::-webkit-calendar-picker-indicator{cursor:pointer;padding:5px}
+body .market-search{background:var(--surface);padding:clamp(12px,2vw,20px);border:1px solid var(--line);border-radius:20px;gap:10px}
+body .market-search>button{min-height:44px}
+body .market-filters{background:var(--bg);border-radius:14px}
+body .market-filters summary,body .offer-templates summary{cursor:pointer;font-weight:650;padding:8px 0}
+body .market-filters label.inline{min-height:44px;display:flex;align-items:center;gap:10px}
+body .offer-composer{display:grid;gap:14px}
+body .offer-composer label{min-width:0;margin:0}
+body .offer-templates{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--bg)}
+body .offer-templates[open]{display:grid;gap:8px}
+body .offer-templates>button{min-height:44px;margin:4px 4px 0 0}
+body .offer-terms{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:12px;background:var(--soft);border-radius:12px}
+body .offer-terms strong{font-size:20px}
+@media(max-width:600px){body .v-mode-bar{padding:10px;flex-wrap:wrap}body .role-switch{width:100%}body .role-switch>button{flex:1}body .market-search{border-radius:16px}}
+
+/* Branded calendar — native date entry remains as keyboard fallback. */
+body button.tal-calendar-open{min-height:36px;font-size:12px;width:100%;margin-top:5px;border-radius:10px;color:var(--ink);background:var(--soft);border:1px solid var(--line)}
+body dialog.tal-calendar{width:min(390px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:20px;border:1px solid var(--line);border-radius:24px;color:var(--ink);background:var(--surface);box-shadow:0 20px 70px #0004}
+body .tal-calendar-header,body .tal-calendar-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+body .tal-calendar-header h2{margin:0;font-size:20px;font-weight:800;text-transform:capitalize}
+body .tal-calendar-nav input{flex:1;min-width:0;width:100%;font-size:14px}
+body .tal-calendar-nav button{min-width:44px;min-height:44px;font-size:22px;padding:4px}
+body .tal-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0}
+body .tal-calendar-weekday{text-align:center;font-size:11px;color:var(--muted);padding:4px 0}
+body button.tal-calendar-day{min-height:40px;padding:4px 0;color:var(--ink);background:var(--bg);border:1px solid transparent;border-radius:10px;font-size:14px;font-weight:650}
+body button.tal-calendar-day[data-today=true]{border-color:var(--accent)}
+body button.tal-calendar-day[aria-pressed=true]{background:var(--brand-lime);color:var(--brand-ink);border-color:var(--brand-lime)}
+body .tal-calendar .actions{margin:0;gap:8px}
+body .tal-calendar .actions button{flex:1;min-height:44px}
+
+body .tal-date-field{min-width:0;display:grid;align-content:start;gap:4px}body .tal-date-field label{min-width:0;margin:0}body .tal-date-field .tal-calendar-open{margin:0}
+
+/* TALOWN / 04 — service catalog and distinct customer/studio experiences */
+body #customerHome .role-home-hero{background:var(--brand-sky);color:var(--brand-ink);border:0}
+body #specialistHome .role-home-hero{background:var(--brand-ink);color:var(--brand-paper);border:1px solid #ffffff20}
+body #customerHome .role-home-hero h1,body #specialistHome .role-home-hero h2{font-size:clamp(34px,4.7vw,68px);font-weight:900;letter-spacing:-.065em;line-height:1.04;max-width:16ch}
+body #customerHome .role-home-hero p,body #customerHome .role-home-hero .eyebrow{color:var(--brand-ink)}
+body #specialistHome .role-home-hero p,body #specialistHome .role-home-hero .eyebrow{color:var(--brand-lilac)}
+body #customerHome .role-home-hero button{background:var(--brand-ink);color:var(--brand-paper);border-color:var(--brand-ink)}
+body #specialistHome .role-home-hero button{background:var(--brand-lime);color:var(--brand-ink);border-color:var(--brand-lime)}
+body #specialistHome .role-hero-dot{color:var(--brand-lime)}
+body #customerHome .role-hero-dot{color:var(--brand-violet)}
+body .role-home-stats .role-stat{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:18px;text-align:start;min-width:0}
+body .role-home-stats .role-stat strong{font-size:clamp(25px,3vw,38px);font-weight:850;letter-spacing:-.045em}
+body .tal-studio-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+body button.tal-studio-tile{background:var(--brand-lime);color:var(--brand-ink);border:0;border-radius:20px;min-height:145px;padding:18px;display:grid;gap:12px;align-content:space-between;text-align:start;white-space:normal}
+body button.tal-studio-tile:nth-child(2){background:var(--brand-lilac)}body button.tal-studio-tile:nth-child(3){background:var(--brand-sky)}
+body .tal-studio-tile strong{font-size:clamp(18px,2.4vw,27px);line-height:1.1;letter-spacing:-.04em;overflow-wrap:anywhere}body .tal-studio-tile .eyebrow,body .tal-studio-tile small{color:var(--brand-ink)}
+body .tal-packages-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin:14px 0}
+body .tal-package-card{display:grid;gap:8px;min-width:0;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow-wrap:anywhere}
+body .tal-package-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:start;gap:8px}
+body .tal-package-top strong{font-size:17px}body .tal-package-top b{font-size:20px;color:var(--accent)}
+body .tal-package-card p,body .tal-package-card ul{margin:0}body .tal-package-card ul,body .tal-compare-card ul{padding-inline-start:20px}
+body .tal-package-card li,body .tal-compare-card li{font-size:13px;margin:3px 0}
+body .tal-package-preview:empty{display:none}
+body #marketPackageForm{margin-top:16px;padding:18px;background:var(--bg);border:1px solid var(--line);border-radius:18px}
+body #marketPackageForm label{min-width:0}body #marketPackageForm textarea{width:100%;resize:vertical}
+body .tal-offer-list{display:grid;gap:12px;margin-top:12px}
+body .tal-offer-comparison{display:grid;gap:10px;padding:14px;background:var(--bg);border-radius:16px;margin-top:12px}
+body .tal-offer-comparison h4{margin:0;font-size:16px}
+body .tal-compare-choices{display:flex;flex-wrap:wrap;gap:6px;max-height:160px;overflow:auto}
+body .tal-compare-choices label{display:flex;align-items:center;gap:7px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:6px 9px;margin:0;min-height:40px}
+body .tal-compare-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px}
+body .tal-compare-card{display:grid;gap:8px;align-content:start;min-width:0;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--brand-lilac);border-radius:12px;padding:12px;overflow-wrap:anywhere}
+body .tal-compare-card b{font-size:20px;color:var(--accent)}body .tal-compare-card p{font-size:13px;margin:0}
+@media(max-width:700px){body .tal-studio-actions{grid-template-columns:1fr}body button.tal-studio-tile{min-height:110px}body .role-home-stats .role-stat{padding:12px}}
+
+body .tal-proposal-summary{display:grid;gap:6px;padding:18px;border-radius:16px;background:var(--brand-lime);color:var(--brand-ink)}body .tal-proposal-summary .eyebrow,body .tal-proposal-summary small{color:var(--brand-ink)}body .tal-proposal-summary strong{font-size:clamp(25px,4vw,36px);line-height:1.1;letter-spacing:-.04em}body .tal-proposal-summary small:empty{display:none}
+
+/* TALOWN / 05 — professional profile and work gallery */
+body .specialist-dialog{width:min(920px,calc(100% - 24px))}
+body #marketPerson .specialist-hero{height:clamp(150px,27vw,250px);background:var(--brand-ink);border-radius:22px;overflow:visible;margin-bottom:36px}
+body #marketPerson .specialist-hero:not(:has(.specialist-cover)){background:radial-gradient(ellipse at 75% 30%,#A89AD766,transparent 58%),var(--brand-ink)}
+body #marketPerson .specialist-cover{border-radius:22px}
+body #marketPerson .specialist-avatar{width:88px;height:88px;left:22px;bottom:-30px;border:5px solid var(--surface);background:var(--brand-lime);color:var(--brand-ink);font-size:30px}
+body .specialist-profile-header>h2{font-size:clamp(28px,5vw,46px);letter-spacing:-.05em;line-height:1.08}
+body .profile-facts{grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:8px}
+body .profile-facts>div{border:1px solid var(--line);border-radius:15px;padding:12px;min-width:0;overflow-wrap:anywhere}
+body .profile-tabs{margin-top:16px;gap:4px}body .profile-tabs button[aria-pressed=true]{background:var(--brand-ink);color:var(--brand-paper);border-color:transparent}
+html[data-theme=dark] body .profile-tabs button[aria-pressed=true]{background:var(--brand-lime);color:var(--brand-ink)}
+body .tal-card-proof{display:flex;flex-wrap:wrap;gap:6px}body .tal-card-proof span{background:var(--soft);border-radius:8px;padding:5px 8px;font-size:12px}
+body .tal-profile-media{display:grid;grid-template-columns:1fr 1.6fr;gap:12px}
+body .tal-profile-media>div{min-width:0}
+body .tal-media-preview{margin-top:8px;display:grid;place-items:center;min-height:100px;border:1px dashed var(--line);border-radius:14px;background:var(--bg);overflow:hidden}
+body .tal-media-preview img{width:100%;height:130px;object-fit:cover}
+body .tal-avatar-preview img{width:94px;height:94px;border-radius:50%;margin:12px;object-fit:cover}
+body .tal-media-preview span{padding:10px;font-size:12px;color:var(--muted)}
+body .tal-work-tools{display:grid;grid-template-columns:1.4fr 1fr;gap:8px;margin:12px 0}
+body .tal-work-tools>*{min-width:0}
+body button.tal-case-cover{width:100%;aspect-ratio:4/3;min-height:0;padding:0;overflow:hidden;border:0;border-radius:12px;background:var(--soft);color:var(--ink);display:grid;place-items:center;white-space:normal}
+body .tal-case-cover img{width:100%;height:100%;object-fit:cover;transition:transform .2s ease}
+body .tal-case-cover:hover img{transform:scale(1.035)}
+body .tal-case-controls{display:flex;justify-content:space-between;align-items:center;margin:10px 0}
+body .tal-case-controls button{min-width:44px}
+body .tal-case-thumbs{display:flex;gap:6px;overflow:auto;padding:4px 2px 12px}
+body button.tal-case-thumb{flex:0 0 74px;height:58px;min-height:0;padding:2px;border-radius:8px;background:var(--surface);border:2px solid transparent}
+body .tal-case-thumb[aria-pressed=true]{border-color:var(--accent)}
+body .tal-case-thumb img{width:100%;height:100%;object-fit:cover;border-radius:5px}
+body .tal-review-list{display:grid;gap:10px;margin-top:12px}
+body .tal-review-card{border:1px solid var(--line);border-radius:14px;padding:14px}
+body .tal-order-progress{display:flex;gap:8px;margin:14px 0 20px}
+body .tal-order-step{flex:1;display:grid;justify-items:center;gap:6px;min-width:0;padding:10px 5px;border-radius:12px;background:var(--soft);text-align:center}
+body .tal-order-step>span{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);font-weight:750}
+body .tal-order-step[data-state=current]{background:var(--brand-lime);color:var(--brand-ink)}
+body .tal-order-step[data-state=current] small{color:var(--brand-ink)}
+body .tal-order-step[data-state=done]>span{background:var(--brand-ink);color:var(--brand-paper)}
+@media(max-width:540px){body .tal-profile-media,body .tal-work-tools{grid-template-columns:1fr}body #marketPerson .specialist-avatar{width:72px;height:72px}body .tal-order-step small{font-size:11px}}
+@media(prefers-reduced-motion:reduce){body .tal-case-cover img{transition:none}}
+
+body .tal-profile-media [data-profile-media]{width:100%;margin-top:8px;min-height:44px}
+body .brand-word{display:inline;white-space:nowrap}body .brand-word>span,body .brand-word>i{display:inline}
+
+/* TALOWN / 06 — shared order workflow */
+body .tal-plan{display:grid;gap:14px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:clamp(12px,3vw,20px)}
+body .tal-plan-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+body .tal-plan-head h3{margin:4px 0 0;font-size:23px;letter-spacing:-.04em}
+body .tal-plan-head>strong{font-size:24px;white-space:nowrap}
+body .tal-plan progress{width:100%;height:10px;accent-color:var(--brand-lime)}
+body .tal-plan-list{display:grid;gap:10px}
+body .tal-plan-card{display:grid;gap:12px;padding:15px;border:1px solid var(--line);border-radius:15px;background:var(--bg);min-width:0;overflow-wrap:anywhere}
+body .tal-plan-card-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+body .tal-plan-card-head>div{flex:1;min-width:100px}
+body .tal-plan-card h4{margin:0 0 4px;font-size:16px}
+body .tal-plan-number{display:grid;place-items:center;min-width:40px;height:40px;background:var(--brand-ink);color:var(--brand-paper);border-radius:12px;font-weight:800}
+body .tal-plan-status{font-size:12px;font-weight:650;padding:7px 10px;border-radius:20px;background:var(--soft)}
+body .tal-plan-status[data-state=review]{background:var(--brand-sky);color:var(--brand-ink)}
+body .tal-plan-status[data-state=changes]{background:var(--brand-lilac);color:var(--brand-ink)}
+body .tal-plan-status[data-state=approved]{background:var(--brand-lime);color:var(--brand-ink)}
+body .tal-plan-checks{display:grid;gap:6px}
+body label.tal-plan-check{display:flex;align-items:center;gap:10px;margin:0;padding:8px 10px;background:var(--surface);border-radius:10px;min-height:44px}
+body .tal-plan-check input{flex:0 0 auto;width:18px;height:18px;accent-color:var(--accent)}
+body .tal-plan-check input:checked+span{text-decoration:line-through;color:var(--muted)}
+body .tal-plan-feedback{border-inline-start:3px solid var(--brand-lilac);padding:10px;background:var(--surface);margin:0}
+body .tal-plan-overdue{color:var(--ink);font-weight:750;text-decoration:underline}
+body .tal-plan-editor{padding:14px;border:1px solid var(--line);border-radius:15px;background:var(--bg)}
+body .tal-plan-history{border-top:1px solid var(--line);padding-top:12px}
+body .tal-plan-history summary{cursor:pointer;font-weight:700}
+body .tal-plan-history-row{display:grid;gap:5px;padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+body .tal-plan-history-row p{margin:0;font-size:13px}
+body .tal-plan .actions{flex-wrap:wrap}
+@media(max-width:540px){body .tal-plan-card .actions>button{flex:1 1 100%;min-height:44px}}
+
+body .tal-live-status{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}body .tal-live-status::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}body .tal-live-status[data-state=connected]::before{background:#75a337}body .tal-live-status[data-state=connecting]::before{background:var(--brand-lilac)}
+
+/* TALOWN / 07 — Messenger */
+body .tal-chat-tools{display:flex;gap:8px;align-items:center;padding:8px 0}body .tal-chat-tools input{flex:1;min-width:0}body .tal-chat-tools button{min-height:40px}
+body .tal-chat-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(75px,1fr));gap:7px;max-height:200px;overflow:auto;padding:8px;background:var(--soft);border-radius:12px}body .tal-chat-gallery img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}
+body .tal-chat-reply{display:flex;justify-content:space-between;align-items:center;gap:8px;border-inline-start:3px solid var(--brand-lilac);background:var(--soft);padding:10px;border-radius:10px}body .tal-chat-reply>div{min-width:0}body .tal-chat-reply p{margin:4px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+body .chat-bubble .tal-chat-quote{border-inline-start:3px solid var(--brand-lilac);padding:7px;background:#88888818;border-radius:6px;margin-bottom:8px;font-size:12px;overflow-wrap:anywhere}body .chat-bubble .tal-chat-deleted{font-style:italic;opacity:.7}body .chat-bubble-meta{flex-wrap:wrap;gap:7px}body .chat-bubble-meta button{font-size:11px;min-height:30px}
+
+body .tal-chat-pinned{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--soft);border-inline-start:3px solid var(--brand-lime);border-radius:10px}body .tal-chat-pinned>.text-btn{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start}body .tal-chat-pinned>.ghost{flex:0 0 auto;font-size:12px}
+
+/* TALOWN / 08 — business documents */
+body .tal-documents{display:grid;gap:12px;padding:18px;border:1px solid var(--line);border-radius:20px;background:var(--surface)}body .tal-documents h3{margin:0;font-size:23px;letter-spacing:-.04em}body .tal-documents textarea{width:100%;min-height:240px;resize:vertical;font-size:14px;line-height:1.55}body .tal-documents .actions{flex-wrap:wrap}body .tal-documents .actions button{min-height:44px}
+
+/* TALOWN / 09 — Studio client history and capacity overview */
+body #crm .dash-heading>div>h1{font-size:clamp(34px,5vw,58px);letter-spacing:-.06em}body #crm .crm-switcher{flex-wrap:wrap;gap:12px}body #crm .crm-stat{min-width:0;overflow-wrap:anywhere}body .tal-client-list{display:grid;gap:10px;margin-top:16px}body .tal-client-card{border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:14px}body .tal-client-card summary{display:flex;align-items:center;gap:12px;cursor:pointer;list-style:none}body .tal-client-card summary>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}body .tal-client-card summary>div:nth-child(2){flex:1}body .tal-client-card summary::after{content:"＋";font-size:20px}body .tal-client-card[open] summary::after{content:"−"}body .tal-client-avatar{display:grid;place-items:center;flex:0 0 42px;height:42px;border-radius:12px;background:var(--brand-lilac);color:var(--brand-ink);font-weight:800}body .tal-client-metrics{text-align:end}body .tal-client-history{display:grid;gap:6px;margin-top:14px}body .tal-client-deal{display:flex;align-items:center;gap:10px;justify-content:space-between;border-top:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}body .tal-client-deal>div{display:grid;gap:4px;min-width:0;flex:1}body .tal-calendar-toolbar{display:flex;gap:6px;margin:12px 0}body .tal-calendar-toolbar button{min-height:44px}body .tal-agenda{margin-top:20px}body .tal-agenda .tal-client-deal>span{flex:1;min-width:0}@media(max-width:600px){body .tal-client-card summary{flex-wrap:wrap}body .tal-client-card .tal-client-metrics{width:100%;text-align:start;padding-left:54px}body .tal-client-deal{flex-wrap:wrap}}
+
+/* TALOWN / 10 — account security */
+body .tal-sessions{display:grid;gap:8px;margin:12px 0}body .tal-session{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}body .tal-session[data-current=true]{border-inline-start:4px solid var(--brand-lime)}body .tal-session>div{display:grid;gap:5px;flex:1;min-width:0;overflow-wrap:anywhere}body .tal-session small{color:var(--muted);font-size:12px}body .tal-session button{flex:0 0 auto;min-height:44px}@media(max-width:480px){body .tal-session{flex-wrap:wrap}}
