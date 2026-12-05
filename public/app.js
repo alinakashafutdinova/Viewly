@@ -882,7 +882,7 @@ let liveClient=null,liveAccount='',liveAttempt=0,liveScript=null,liveRefresh=nul
 function liveState(state){const badge=$('#chatLiveStatus');badge.textContent=t(state==='connected'?'В реальном времени':state==='connecting'?'Подключение…':'Периодическое обновление');badge.dataset.state=state;}
 function disconnectRealtime(){liveAttempt++;liveAccount='';liveClient?.disconnect();liveClient=null;clearTimeout(liveRefresh);liveState('fallback');}
 function queueLiveRefresh(kind){
- if(kind==='order'&&workMode==='specialist'&&!document.hidden&&Date.now()-lastOrderNotice>15000){lastOrderNotice=Date.now();notice(t('На бирже появились новые заказы'));}
+ if(kind==='match'&&workMode==='specialist'&&!document.hidden&&Date.now()-lastOrderNotice>15000){lastOrderNotice=Date.now();notice(t('Появились новые заказы по вашим настройкам'));}
  clearTimeout(liveRefresh);liveRefresh=setTimeout(()=>{if(document.body.dataset.workspace!=='yes')return;refreshMarketChat();refreshChatInbox(true);refreshSmartCount();if(currentScreen==='marketPanel'&&['all','mine','offers','notices','smart'].includes(marketView))loadMarket();else api('/api/market/notices').then(rows=>{$('#marketUnread').textContent=rows.filter(x=>!Number(x.seen)).length||'';}).catch(()=>{});},350);
 }
 async function connectRealtime(id){
@@ -896,7 +896,7 @@ async function connectRealtime(id){
   personal.bind('pusher:subscription_error',()=>{if(liveClient===client)liveState('fallback');});
   client.connection.bind('state_change',({current})=>{if(liveClient===client&&current!=='connected')liveState(current==='connecting'?'connecting':'fallback');});
   for(const name of ['account-changed','chat-changed'])personal.bind(name,()=>queueLiveRefresh('account'));
-  orders.bind('order-created',()=>queueLiveRefresh('order'));
+  personal.bind('matching-orders',()=>queueLiveRefresh('match'));orders.bind('order-created',()=>queueLiveRefresh('order'));
  }catch{if(attempt===liveAttempt)liveState('fallback');}
 }
 let chatInbox=[],chatInboxSeq=0,chatFilter='all',chatInboxSignature='',chatInboxBusy=false,chatImage=null;
