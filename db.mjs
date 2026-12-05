@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS notification_events(id CHAR(36) PRIMARY KEY,owner CHA
         ['portfolio_leads','project_id','CHAR(36) NULL'],
         ['portfolio_leads','source',"VARCHAR(12) NOT NULL DEFAULT 'portfolio'"],
         ['market_offers','price','BIGINT NULL'],['market_offers','deadline','CHAR(10) NULL'],
+        ['sessions','public_id','CHAR(36) NULL'],['sessions','device','VARCHAR(100) NULL'],['sessions','issued_at','BIGINT NULL'],['sessions','last_seen','BIGINT NULL'],
         ['users','preferred_role','VARCHAR(16) NULL'],['users','offer_templates','TEXT NULL'],
         ['users','service_packages','TEXT NULL'],['market_offers','package_snapshot','TEXT NULL'],
         ['market_messages','reply_to','CHAR(36) NULL'],['market_messages','edited_at','BIGINT NULL'],['market_messages','deleted_at','BIGINT NULL'],['market_messages','pinned_at','BIGINT NULL'],['market_profiles','legal_status',"VARCHAR(16) NOT NULL DEFAULT 'unknown'"],['market_orders','legal_requirement',"VARCHAR(16) NOT NULL DEFAULT 'any'"]
@@ -174,6 +175,7 @@ CREATE INDEX IF NOT EXISTS notification_delivery ON notification_events(telegram
     ['portfolio_leads','project_id','TEXT'],
     ['portfolio_leads','source',"TEXT NOT NULL DEFAULT 'portfolio'"],
     ['market_offers','price','INTEGER'],['market_offers','deadline','TEXT'],
+    ['sessions','public_id','TEXT'],['sessions','device','TEXT'],['sessions','issued_at','INTEGER'],['sessions','last_seen','INTEGER'],
     ['users','preferred_role','TEXT'],['users','offer_templates','TEXT'],
     ['users','service_packages','TEXT'],['market_offers','package_snapshot','TEXT'],
     ['market_messages','reply_to','TEXT'],['market_messages','edited_at','INTEGER'],['market_messages','deleted_at','INTEGER'],['market_messages','pinned_at','INTEGER'],['market_profiles','legal_status',"TEXT NOT NULL DEFAULT 'unknown'"],['market_orders','legal_requirement',"TEXT NOT NULL DEFAULT 'any'"]
