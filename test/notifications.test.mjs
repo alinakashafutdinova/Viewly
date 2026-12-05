@@ -13,7 +13,7 @@ test('daily digest counts only previous UTC day and is deduplicated',async()=>{
  const at=Date.parse('2026-12-01T10:00:00Z'),owner='test-owner',settings={...defaultSettings,match:'daily',specialty:'design',task:'branding',minimum:1000};
  let added=[],countCalls=0;
  const db={all:async(sql,...args)=>{assert.match(sql,/notification_prefs/);return [{owner,settings:JSON.stringify(settings),since_at:Date.parse('2026-11-29T00:00:00Z')}];},query:async(sql,...args)=>{
- if(sql.includes('COUNT(*)')){countCalls++;assert.deepEqual(args,[owner,Date.parse('2026-11-30T00:00:00Z'),Date.parse('2026-12-01T00:00:00Z'),'RUB','design','branding',1000]);return {n:3};}
+ if(sql.includes('COUNT(*)')){countCalls++;assert.deepEqual(args,[owner,Date.parse('2026-11-30T00:00:00Z'),Date.parse('2026-12-01T00:00:00Z'),'RUB','any','design','branding',1000]);return {n:3};}
  return added.find(x=>x[2]===owner&&x[3]==='digest'&&x[4]==='2026-11-30');
  },run:async(...a)=>{added.push(a);}};
  await schedulePage(db,{at});await schedulePage(db,{at:at+60000});
