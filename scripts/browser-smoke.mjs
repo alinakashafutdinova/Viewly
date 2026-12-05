@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, mkdir, readdir, readFile } from 'node:fs/promises';
@@ -7,6 +8,7 @@ import net from 'node:net';
 import path from 'node:path';
 import os from 'node:os';
 
+const ownerPass=randomUUID(),workerPass=randomUUID(),targetPass=randomUUID(),linkPass=randomUUID(),nextPass=randomUUID();
 const dir=await mkdtemp(path.join(os.tmpdir(),'viewly-browser-'));
 const sock=net.createServer();sock.listen(0,'127.0.0.1');await once(sock,'listening');const port=sock.address().port;await new Promise(r=>sock.close(r));
 const origin='http://127.0.0.1:'+port,python=process.env.PYTHON||path.resolve('.venv/bin/python');
@@ -40,7 +42,7 @@ try{
   await page.locator('[data-discover-jump=orders]').click();assert.equal(await page.locator('[data-discover=orders]').getAttribute('aria-pressed'),'true');
   await page.locator('#landingNav a[href="#pricing"]').click();await page.locator('#pricing').waitFor();
   await page.locator('#faq details').first().locator('summary').click();assert.ok(await page.locator('#faq details').first().evaluate(e=>e.open));
-  await page.locator('.brand-origin').waitFor();assert.match(await page.locator('.brand').innerText(),/talown/i);
+  await page.locator('.brand-origin').waitFor();assert.match((await page.locator('.brand-word').textContent()).replace(/\s+/g,''),/talown/i);
   assert.equal(await page.locator('.brand .mark svg ellipse').count(),2,'approved orbital logo in header');
   assert.equal(await page.locator('.brand-origin-mark svg ellipse').count(),2,'approved orbital logo on landing');
   assert.equal(await page.locator('.landing-hero').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(25, 27, 33)','approved graphite hero');
@@ -55,18 +57,18 @@ try{
   await mobilePage.locator('#heroStart').click();await mobilePage.locator('#auth').waitFor();await mobileLanding.close();
   await page.locator('#heroStart').click();
   await page.locator('#authForm input[name=email]').fill('browser@example.test');
-  await page.locator('#authForm input[name=password]').fill('Browser-password-123');
+  await page.locator('#authForm input[name=password]').fill(ownerPass);
   await page.locator('#authSubmit').click();await page.locator('#dashboard').waitFor({state:'visible'});
-  assert.equal(await page.locator('#dashboard [data-work-mode=both]').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('#dashboard [data-work-mode=customer]').getAttribute('aria-pressed'),'true');
   await page.locator('#verifyBannerSend').click();await page.locator('#notice').filter({hasText:'Письмо подтверждения отправлено'}).waitFor();
   const outbox=path.join(dir,'mail-outbox');const mail=JSON.parse(await readFile(path.join(outbox,(await readdir(outbox))[0]),'utf8'));
   const confirmPage=await owner.newPage();await confirmPage.goto(mail.link);await confirmPage.locator('#confirmEmailLink').click();await confirmPage.locator('#recoveryResult').filter({hasText:'Почта подтверждена'}).waitFor();await confirmPage.close();
   await page.reload();await page.locator('#dashboard').waitFor();assert.equal(await page.locator('#verifyBanner').isVisible(),false);
-  await page.locator('[data-go=marketButton]').click();await page.locator('#marketPanel').waitFor();
+  await page.locator('#marketButton').click();await page.locator('#marketPanel').waitFor();
   await page.locator('#marketPanel [data-work-mode=customer]').click();assert.equal(await page.locator('[data-market-view=people]').getAttribute('aria-pressed'),'true');assert.equal(await page.locator('[data-market-view=all]').isVisible(),false);assert.equal(await page.locator('#portfolioButton').isVisible(),false);
   await page.locator('#workspaceHome').click();await page.locator('#customerHome').waitFor();await page.setViewportSize({width:390,height:844});assert.equal(await page.locator('#workspaceNav').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),3);await page.setViewportSize({width:1440,height:900});await page.locator('#customerHomeStats .role-stat').first().waitFor();assert.equal(await page.locator('#studioHome').isVisible(),false);await page.locator('#dashboard [data-work-mode=specialist]').click();await page.locator('#specialistHomeStats .role-stat').first().waitFor();assert.equal(await page.locator('#studioHome').isVisible(),true);await page.locator('#specialistHomeStats .role-stat').first().click();await page.locator('[data-market-view=offers][aria-pressed=true]').waitFor();await page.locator('#marketButton').click();
   await page.locator('#marketPanel [data-work-mode=specialist]').click();assert.equal(await page.locator('[data-market-view=all]').getAttribute('aria-pressed'),'true');assert.equal(await page.locator('#marketNew').isVisible(),false);
-  await page.locator('#marketPanel [data-work-mode=both]').click();assert.equal(await page.locator('#marketNew').isVisible(),true);
+  assert.equal(await page.locator('#marketPanel [data-work-mode=both]').count(),0);
   await page.locator('[data-market-view=smart]').click();await page.locator('#smartNotices').getByRole('button',{name:'Настроить подборку и уведомления'}).click();
   await page.locator('#notificationSettingsForm select[name=match]').selectOption('daily');
   await page.locator('#notificationSettingsForm select[name=specialty]').selectOption('design');
@@ -82,13 +84,13 @@ try{
   await page.locator('[data-market-view=all]').click();
 
   await page.locator('#marketProfileButton').click();await page.locator('#marketProfileForm input[name=name]').fill('Browser Designer');await page.locator('#marketProfileForm textarea[name=bio]').fill('Design and development');await page.locator('#marketProfileForm input[name=headline]').fill('Creative developer');await page.locator('#marketProfileForm input[name=skills]').fill('Figma, JavaScript');await page.locator('#marketProfileForm select[name=languages]').selectOption(['ru','en']);await page.locator('#marketProfileForm input[name=accept]').check();await page.locator('#marketProfileForm button[type=submit]').click();await page.locator('#marketProfileDialog').waitFor({state:'hidden'});
-  await page.locator('#marketNew').click();await page.locator('#orderCategories button').filter({hasText:'Графический дизайн'}).click();await page.locator('#orderTasks button').getByText('Презентация',{exact:true}).click();await page.locator('#orderBrief select').first().selectOption('Редизайн существующей презентации');await page.locator('#orderNext').click();await page.locator('#orderBrief input[type=number]').fill('12');await page.locator('#orderBack').click();await page.locator('#orderNext').click();assert.equal(await page.locator('#orderBrief input[type=number]').inputValue(),'12');await page.locator('#orderNext').click();await page.locator('#orderBrief select:visible').selectOption('PowerPoint');await page.locator('#orderNext').click();await page.locator('#marketOrderForm input[name=title]').fill('Browser test order');await page.locator('#marketOrderForm textarea[name=description]').fill('Brand identity');await page.locator('#orderNext').click();await page.locator('#marketOrderForm input[name=budget]').fill('15000');await page.locator('#marketOrderForm input[name=deadline]').fill('2099-12-01');await page.locator('#orderNext').click();assert.match(await page.locator('#orderSummary').textContent(),/12/);await page.locator('#orderPublish').click();await page.locator('#marketOrders').getByText('Browser test order',{exact:true}).waitFor();await page.screenshot({path:'test-artifacts/market-desktop.png',fullPage:true,animations:'disabled'});
+  await page.locator('#marketPanel [data-work-mode=customer]').click();assert.equal(await page.locator('#marketNew').isVisible(),true);await page.locator('#marketNew').click();await page.locator('#orderCategories button').filter({hasText:'Графический дизайн'}).click();await page.locator('#orderTasks button').getByText('Презентация',{exact:true}).click();await page.locator('#orderBrief select').first().selectOption('Редизайн существующей презентации');await page.locator('#orderNext').click();await page.locator('#orderBrief input[type=number]').fill('12');await page.locator('#orderBack').click();await page.locator('#orderNext').click();assert.equal(await page.locator('#orderBrief input[type=number]').inputValue(),'12');await page.locator('#orderNext').click();await page.locator('#orderBrief select:visible').selectOption('PowerPoint');await page.locator('#orderNext').click();await page.locator('#marketOrderForm input[name=title]').fill('Browser test order');await page.locator('#marketOrderForm textarea[name=description]').fill('Brand identity');await page.locator('#orderNext').click();await page.locator('#marketOrderForm input[name=budget]').fill('15000');await page.locator('#marketOrderForm input[name=deadline]').fill('2099-12-01');await page.locator('#orderNext').click();assert.match(await page.locator('#orderSummary').textContent(),/12/);await page.locator('#orderPublish').click();await page.locator('#marketOrders').getByText('Browser test order',{exact:true}).waitFor();await page.screenshot({path:'test-artifacts/market-desktop.png',fullPage:true,animations:'disabled'});
   await page.locator('[data-market-view=people]').click();assert.equal(await page.locator('#marketSearch [name=rating]').count(),0);await page.locator('#marketOrders').getByText('Browser Designer',{exact:true}).waitFor();
-  await page.locator('[data-market-view=all]').click();
+  await page.locator('[data-market-view=mine]').click();
   await page.locator('#marketSearch details summary').click();await page.locator('#marketSearch select[name=currency]').selectOption('RUB');await page.locator('#marketSearch input[name=min]').fill('1000000');await page.locator('#marketSearch button[type=submit]').click();await page.locator('#marketOrders').getByText('Заказы не найдены.',{exact:true}).waitFor();
   await page.locator('#marketReset').click();await page.locator('#marketOrders').getByText('Browser test order',{exact:true}).waitFor();
   const chatContext=await browser.newContext();
-  assert.equal((await chatContext.request.post(origin+'/api/register',{data:{email:'chat-worker@example.test',password:'Chat-worker-password-123'}})).status(),200);
+  assert.equal((await chatContext.request.post(origin+'/api/register',{data:{email:'chat-worker@example.test',password:workerPass}})).status(),200);
   const marketRules=await(await chatContext.request.get(origin+'/api/market/rules')).json();
   assert.equal((await chatContext.request.put(origin+'/api/market/profile',{data:{name:'Chat Worker',specialty:'design',bio:'Portfolio',available:true,accept:true,version:marketRules.version}})).status(),200);
   const catalog=await(await chatContext.request.get(origin+'/api/market/orders')).json();const browserOrder=catalog.find(x=>x.title==='Browser test order');assert.ok(browserOrder);
@@ -121,7 +123,7 @@ try{
   assert.equal((await chatContext.request.post(orderApi+'/workspace',{data:{action:'review',enabled:true}})).status(),200);
   await page.locator('[data-market-view=mine]').click();await page.locator('#marketOrders').getByText('Browser test order',{exact:true}).waitFor();await page.locator('#marketOrders .market-card').filter({hasText:'Browser test order'}).getByRole('button',{name:'Подробнее',exact:true}).click();await page.locator('#marketDetail .order-detail-metrics').waitFor();await page.locator('#marketDetail .order-detail-section').first().waitFor();await page.setViewportSize({width:390,height:844});assert.ok(await page.locator('#marketDetailDialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1));await page.screenshot({path:'test-artifacts/order-detail-mobile.png',animations:'disabled'});await page.setViewportSize({width:1440,height:900});await page.getByRole('button',{name:'Перейти к согласованию',exact:true}).click();await page.locator('#review').waitFor();await page.locator('#reviewTitle').filter({hasText:'Browser test order'}).waitFor();await page.locator('#orderReviewBack').click();await page.locator('#marketDetailDialog').waitFor();await page.locator('#marketDetailDialog [data-close=marketDetailDialog]').click();
   await chatContext.close();
-  await page.locator('#workspaceHome').click();
+  await page.locator('#workspaceHome').click();await page.locator('#dashboard [data-work-mode=specialist]').click();
   await page.locator('#projectOnboarding').waitFor();
   assert.equal(await page.locator('#workspaceHome').getAttribute('aria-current'),'page');
   await page.locator('#newButton').click();await page.locator('#projectForm input[name=title]').fill('Брендинг');await page.locator('#projectForm input[name=client]').fill('Клиент');await page.locator('#projectForm button[type=submit]').click();
@@ -143,9 +145,9 @@ try{
   await page.getByRole('button',{name:'Просмотр',exact:true}).click();await page.locator('#viewerImage').waitFor({state:'visible'});assert.equal(await page.locator('#pageCount').textContent(),'1 / 2');await page.locator('#viewerTogglePages').click();assert.equal(await page.locator('#viewerThumbs').isVisible(),false);await page.locator('#viewerTogglePages').click();assert.equal(await page.locator('#viewerThumbs').isVisible(),true);
   await page.locator('#viewerThumbs button[data-page="2"]').click();await page.locator('#viewerImage').waitFor({state:'visible'});assert.equal(await page.locator('#pageCount').textContent(),'2 / 2');
   await page.locator('#fullScreen').click();assert.ok(await page.locator('#viewer').evaluate(e=>e.classList.contains('full-view')));await page.locator('#zoomIn').click();assert.equal(await page.locator('#zoomReset').textContent(),'125%');await page.locator('#viewer [data-close=viewer]').click();
-  await page.getByRole('button',{name:'Поделиться',exact:true}).click();await page.locator('#shareForm input[name=password]').fill('Browser-link-123');await page.locator('#shareForm button').click();await page.locator('#shareResult').waitFor({state:'visible'});const url=await page.locator('#shareUrl').inputValue();assert.ok(url.includes('#share='));
+  await page.getByRole('button',{name:'Поделиться',exact:true}).click();await page.locator('#shareForm input[name=password]').fill(linkPass);await page.locator('#shareForm button').click();await page.locator('#shareResult').waitFor({state:'visible'});const url=await page.locator('#shareUrl').inputValue();assert.ok(url.includes('#share='));
   await page.locator('#shareDialog [data-close=shareDialog]').click();
-  const client=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});const review=await client.newPage();review.on('pageerror',e=>errors.push(e.message));await review.goto(url);await review.locator('#unlockForm').waitFor();await review.locator('#unlockForm input').fill('Browser-link-123');await review.locator('#unlockForm button').click();await review.locator('#reviewFiles .file').waitFor();assert.equal(await review.getByRole('button',{name:'Скачать',exact:true}).count(),0);
+  const client=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});const review=await client.newPage();review.on('pageerror',e=>errors.push(e.message));await review.goto(url);await review.locator('#unlockForm').waitFor();await review.locator('#unlockForm input').fill(linkPass);await review.locator('#unlockForm button').click();await review.locator('#reviewFiles .file').waitFor();assert.equal(await review.getByRole('button',{name:'Скачать',exact:true}).count(),0);
   await review.locator('#reviewSummary').waitFor();assert.equal(await review.locator('#reviewFileCount').textContent(),'1');await review.getByRole('button',{name:'Согласование',exact:true}).click();await review.locator('#feedbackPanel').waitFor();await review.locator('#viewer [data-close=viewer]').click();
   await review.screenshot({path:'test-artifacts/client-review-mobile.png',fullPage:true,animations:'disabled'});
   await review.getByRole('button',{name:'Просмотр',exact:true}).click();await review.locator('#viewerImage').waitFor({state:'visible'});await review.locator('#viewer [data-close=viewer]').click();
@@ -182,7 +184,7 @@ try{
   await review.locator('.review-status').filter({hasText:'Согласовано'}).waitFor();
   assert.equal(await review.getByRole('button',{name:'Скачать',exact:true}).count(),0);
 
-  await page.getByRole('button',{name:'Открыть исходники',exact:true}).click();await page.locator('#acceptConfirm').click();await page.getByRole('button',{name:'Закрыть исходники',exact:true}).waitFor();await review.reload();await review.locator('#unlockForm').waitFor();await review.locator('#unlockForm input').fill('Browser-link-123');await review.locator('#unlockForm button').click();await review.getByRole('button',{name:'Скачать',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Открыть исходники',exact:true}).click();await page.locator('#acceptConfirm').click();await page.getByRole('button',{name:'Закрыть исходники',exact:true}).waitFor();await review.reload();await review.locator('#unlockForm').waitFor();await review.locator('#unlockForm input').fill(linkPass);await review.locator('#unlockForm button').click();await review.getByRole('button',{name:'Скачать',exact:true}).waitFor();
   await page.getByRole('button',{name:'Отозвать ссылку',exact:true}).click();await page.locator('#acceptConfirm').click();await page.getByRole('button',{name:'Открыть исходники',exact:true}).waitFor();await review.reload();await review.locator('#reviewTitle').filter({hasText:'Проект недоступен'}).waitFor();
   await page.locator('#activityButton').click();
   await page.locator('#activityItems').getByText('Новое замечание клиента',{exact:true}).waitFor();
@@ -248,6 +250,7 @@ try{
   await page.locator('#crmDeadline').selectOption('overdue');await deal.waitFor();
   assert.equal(await page.locator('.crm-deal').count(),1);
   await page.locator('#crmDeadline').selectOption('all');
+  await page.locator('[data-crm-view=clients]').click();await page.locator('#crmClientList').getByText('Manual client',{exact:true}).waitFor();await page.locator('#crmClientSearch').fill('Manual client');assert.equal(await page.locator('#crmClientList .tal-client-card').count(),1);await page.locator('#crmClientSearch').clear();await page.locator('[data-crm-view=deals]').click();
   await deal.getByRole('button',{name:'Создать проект',exact:true}).click();
   await page.locator('#acceptConfirm').click();
   await deal.getByText('Проект создан',{exact:true}).waitFor();
@@ -284,10 +287,10 @@ try{
   await page.locator('#billingDialog [data-close=billingDialog]').click();
   assert.equal(await page.locator('#adminButton').isVisible(),false);
   const targetContext=await browser.newContext();
-  const targetRegister=await targetContext.request.post(origin+'/api/register',{data:{email:'target@example.test',password:'Target-password-123'}});
+  const targetRegister=await targetContext.request.post(origin+'/api/register',{data:{email:'target@example.test',password:targetPass}});
   assert.equal(targetRegister.status(),200);
   execFileSync(process.execPath,['scripts/admin-role.mjs','grant','browser@example.test'],{env:{...process.env,DATABASE_URL:'',VIEWLY_DATA:dir,NODE_ENV:'test'}});
-  const adminLogin=await owner.request.post(origin+'/api/login',{data:{email:'browser@example.test',password:'Browser-password-123'}});
+  const adminLogin=await owner.request.post(origin+'/api/login',{data:{email:'browser@example.test',password:ownerPass}});
   assert.equal(adminLogin.status(),200);
   await page.reload();await page.locator('#adminButton').click();
   await page.locator('#adminPanel').waitFor();await page.locator('#adminQueue .admin-queue-card').first().waitFor();await page.screenshot({path:'test-artifacts/admin-desktop.png',fullPage:true,animations:'disabled'});await page.locator('#adminOrderSearch input[name=q]').fill('Browser test order');await page.locator('#adminOrderSearch button[type=submit]').click();await page.locator('#adminOrders .admin-order-row').filter({hasText:'Browser test order'}).getByRole('button',{name:'Подробнее',exact:true}).click();await page.locator('#adminOrderTitle').filter({hasText:'Browser test order'}).waitFor();await page.locator('#adminOrderDialog [data-close=adminOrderDialog]').click();
@@ -295,7 +298,7 @@ try{
   const target=page.locator('.admin-user').filter({hasText:'target@example.test'});await target.waitFor();
   await target.getByRole('button',{name:'Изменить тариф',exact:true}).click();
   await page.locator('#adminActionForm select[name=plan]').selectOption('pro');
-  await page.locator('#adminActionForm input[name=password]').fill('Browser-password-123');
+  await page.locator('#adminActionForm input[name=password]').fill(ownerPass);
   await page.locator('#adminActionForm button[type=submit]').click();
   await target.getByText('Pro',{exact:true}).waitFor();
   await page.locator('#adminAudit').getByText('Изменение тарифа',{exact:true}).waitFor();
@@ -315,15 +318,15 @@ try{
   await page.locator('#supportDialog [data-close=supportDialog]').click();
   await page.locator('#newPromo').click();
   await page.locator('#promoForm input[name=label]').fill('Browser beta');
-  await page.locator('#promoForm input[name=password]').fill('Browser-password-123');
+  await page.locator('#promoForm input[name=password]').fill(ownerPass);
   await page.locator('#promoForm button[type=submit]').click();
   await page.locator('#promoResult').waitFor();
   assert.match(await page.locator('#promoSecret').inputValue(),/^[A-F0-9]{32}$/);
   await page.locator('#promoResult [data-close=promoDialog]').click();
   await page.locator('#accountButton').click();await page.locator('#sessionCount').getByText(/Активных сеансов:/).waitFor();
-  await page.locator('#passwordForm input[name=current]').fill('Browser-password-123');
-  await page.locator('#passwordForm input[name=next]').fill('Browser-new-password-123');
-  await page.locator('#passwordForm input[name=confirm]').fill('Browser-new-password-123');
+  await page.locator('#passwordForm input[name=current]').fill(ownerPass);
+  await page.locator('#passwordForm input[name=next]').fill(nextPass);
+  await page.locator('#passwordForm input[name=confirm]').fill(nextPass);
   await page.locator('#passwordForm button[type=submit]').click();
   await page.locator('#welcome').waitFor();
   assert.deepEqual(errors,[]);console.log('Browser smoke passed: landing, theme, auth, project, search, PDF upload, viewer, link, mobile, release, revoke');
