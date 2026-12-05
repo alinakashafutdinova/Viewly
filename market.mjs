@@ -1,3 +1,4 @@
+import {contractDocx} from './documents.mjs';
 import {randomUUID} from 'node:crypto';
 import {normalizePortfolio} from './portfolio.mjs';
 export const RULES_VERSION='2026-11-v1';
@@ -68,6 +69,7 @@ export function marketHandler({query,all,run,transaction,user,input,json,fail,te
    if(!r.worker||![r.owner,r.worker].includes(u.id))fail(404,'Документы недоступны');
    const kinds=['services','work','nda','acceptance'];
    if(m==='GET'){json(res,{drafts:await all('SELECT kind,content,updated FROM market_document_drafts WHERE order_id=? AND owner=?',id,u.id)});return true;}
+   if(m==='POST'){limit('documents-export:'+u.id,20,60000);const b=await input(req,65536);if(!kinds.includes(b.kind))fail(400,'Неизвестный вид документа');const file=contractDocx(b.content);res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','Content-Disposition':'attachment; filename="talown-'+b.kind+'.docx"','Content-Length':file.length,'Cache-Control':'no-store'});res.end(file);return true;}
    if(m!=='PUT')fail(405,'Метод не поддерживается');
    const release=lock('documents:'+u.id);try{const b=await input(req,65536);if(!kinds.includes(b.kind)||typeof b.content!=='string'||!b.content.trim()||b.content.length>10000||Buffer.byteLength(b.content)>40000)fail(400,'Проверьте вид и объём документа');
     const old=await query('SELECT updated FROM market_document_drafts WHERE order_id=? AND owner=? AND kind=?',id,u.id,b.kind);
