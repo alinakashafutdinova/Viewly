@@ -67,6 +67,7 @@ test('workspace preferences, search, published order and structured offers',asyn
   await outsider('/api/market/profile','PUT',{name:'Посторонний участник',specialty:'other',bio:'',available:false,accept:true,version:rules.version});
   const docs=url+'/documents';assert.deepEqual((await customer(docs)).drafts,[]);await outsider(docs,'GET',undefined,404);
   await customer(docs,'PUT',{kind:'services',content:'Черновик договора заказчика'});
+  await outsider(docs,'POST',{kind:'services',content:'Документ'},404);
   assert.equal((await customer(docs)).drafts[0].content,'Черновик договора заказчика');assert.deepEqual((await worker(docs)).drafts,[]);
   await worker(docs,'PUT',{kind:'nda',content:'Личный черновик исполнителя'});await outsider(docs,'PUT',{kind:'nda',content:'Недоступно'},404);
   await customer(docs,'PUT',{kind:'invalid',content:'Недоступно'},400);
