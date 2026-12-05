@@ -91,17 +91,18 @@ function matches(p,stored){
   return a.length===b.length&&timingSafeEqual(a,b);
 }
 function cookie(req){return /(?:^|;\s*)viewly=([A-Za-z0-9_-]{43})(?:;|$)/.exec(req.headers.cookie||'')?.[1];}
-async function session(res,id){
-  const t=token();
+function deviceLabel(ua){const v=String(ua||'').slice(0,500);const os=/iPhone|iPad|iPod/i.test(v)?'iOS / iPadOS':/Android/i.test(v)?'Android':/Windows/i.test(v)?'Windows':/Macintosh|Mac OS X/i.test(v)?'macOS':/Linux/i.test(v)?'Linux':'Unknown OS';const browser=/Edg(?:A|iOS)?\//i.test(v)?'Edge':/OPR\//i.test(v)?'Opera':/Firefox|FxiOS/i.test(v)?'Firefox':/Chrome|CriOS/i.test(v)?'Chrome':/Safari/i.test(v)?'Safari':'Unknown browser';return os+' · '+browser;}
+async function session(res,id,req){
+  const t=token(),at=now();
   await run('DELETE FROM sessions WHERE expires<?',now());
-  await run('INSERT INTO sessions VALUES(?,?,?)',hash(t),id,now()+TTL);
+  await run('INSERT INTO sessions(hash,user_id,expires,public_id,device,issued_at,last_seen) VALUES(?,?,?,?,?,?,?)',hash(t),id,at+TTL,randomUUID(),deviceLabel(req.headers['user-agent']),at,at);
   res.setHeader('Set-Cookie','viewly='+t+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800'+(secure?'; Secure':''));
 }
 async function user(req){
   const t=cookie(req);
   if(!t)fail(401,'Войдите в аккаунт');
-  const u=await query('SELECT users.id, email, verified_at FROM sessions JOIN users ON users.id=sessions.user_id WHERE hash=? AND expires>?',hash(t),now());
-  if(!u)fail(401,'Войдите в аккаунт');if(await query('SELECT owner FROM account_blocks WHERE owner=?',u.id))fail(403,'Аккаунт заблокирован');return u;
+  const u=await query('SELECT users.id, email, verified_at, sessions.last_seen AS session_seen FROM sessions JOIN users ON users.id=sessions.user_id WHERE hash=? AND expires>?',hash(t),now());
+  if(!u)fail(401,'Войдите в аккаунт');if(await query('SELECT owner FROM account_blocks WHERE owner=?',u.id))fail(403,'Аккаунт заблокирован');const at=now();if(!u.session_seen||at-Number(u.session_seen)>300000)await run('UPDATE sessions SET last_seen=? WHERE hash=? AND expires>? AND (last_seen IS NULL OR last_seen<?)',at,hash(t),at,at-300000);delete u.session_seen;return u;
 }
 async function issueAccountToken(u,kind,lang){
   const raw=token(),expires=now()+(kind==='verify'?86400000:1800000);
@@ -496,11 +497,11 @@ const app=http.createServer(async(req,res)=>{
       if(p.endsWith('register')){
         if(await query('SELECT id FROM users WHERE email=?',email))fail(409,'Аккаунт уже существует');
         const role=b.role??'customer';if(!['customer','specialist'].includes(role))fail(400,'Выберите рабочее пространство');
-        const id=randomUUID();try{await run('INSERT INTO users(id,email,password,registered_at,preferred_role) VALUES(?,?,?,?,?)',id,email,password(pass),now(),role);}catch(e){if(e.code==='ER_DUP_ENTRY'||String(e.message).includes('UNIQUE constraint failed'))fail(409,'Аккаунт уже существует');throw e;}await session(res,id);
+        const id=randomUUID();try{await run('INSERT INTO users(id,email,password,registered_at,preferred_role) VALUES(?,?,?,?,?)',id,email,password(pass),now(),role);}catch(e){if(e.code==='ER_DUP_ENTRY'||String(e.message).includes('UNIQUE constraint failed'))fail(409,'Аккаунт уже существует');throw e;}await session(res,id,req);
       }else{
         const u=await query('SELECT * FROM users WHERE email=?',email);
         const valid=matches(pass,u?.password||('0'.repeat(32)+':'+'0'.repeat(128)));
-        if(!u||!valid)fail(401,'Неверный email или пароль');if(await query('SELECT owner FROM account_blocks WHERE owner=?',u.id))fail(403,'Аккаунт заблокирован');unlock=lock(u.id);const fresh=await query('SELECT password FROM users WHERE id=?',u.id);if(!fresh||fresh.password!==u.password)fail(401,'Войдите заново');await session(res,u.id);
+        if(!u||!valid)fail(401,'Неверный email или пароль');if(await query('SELECT owner FROM account_blocks WHERE owner=?',u.id))fail(403,'Аккаунт заблокирован');unlock=lock(u.id);const fresh=await query('SELECT password FROM users WHERE id=?',u.id);if(!fresh||fresh.password!==u.password)fail(401,'Войдите заново');await session(res,u.id,req);
       }
       return json(res,{email});
     }
@@ -545,8 +546,10 @@ const app=http.createServer(async(req,res)=>{
     if(p==='/api/account/sessions'&&['GET','DELETE'].includes(m)){
       const u=await user(req);
       if(m==='DELETE'){unlock=lock(u.id);await run('DELETE FROM sessions WHERE user_id=? AND hash<>?',u.id,hash(cookie(req)));return json(res,{ok:true});}
-      return json(res,{count:Number((await query('SELECT COUNT(*) n FROM sessions WHERE user_id=? AND expires>?',u.id,now())).n)});
+      const rows=await all('SELECT hash,public_id,device,issued_at,last_seen,expires FROM sessions WHERE user_id=? AND expires>? ORDER BY last_seen DESC,expires DESC',u.id,now());const current=hash(cookie(req));return json(res,{count:rows.length,sessions:rows.map(r=>({id:r.public_id||null,device:r.device||null,issued_at:r.issued_at==null?null:Number(r.issued_at),last_seen:r.last_seen==null?null:Number(r.last_seen),expires:Number(r.expires),current:r.hash===current}))});
     }
+    const sessionRoute=/^\/api\/account\/sessions\/([a-f0-9-]{36})$/.exec(p);
+    if(sessionRoute&&m==='DELETE'){const u=await user(req);unlock=lock(u.id);limit('session-revoke:'+u.id,30,60000);const row=await query('SELECT hash FROM sessions WHERE public_id=? AND user_id=? AND expires>?',sessionRoute[1],u.id,now());if(!row)fail(404,'Сеанс не найден');if(row.hash===hash(cookie(req)))fail(409,'Для завершения текущего сеанса используйте выход');await run('DELETE FROM sessions WHERE hash=? AND user_id=?',row.hash,u.id);return json(res,{ok:true});}
     if(p==='/api/account/password'&&m==='POST'){
       const u=await user(req);unlock=lock(u.id);limit('password-change:'+u.id,5,300000);
       const b=await input(req),row=await query('SELECT password FROM users WHERE id=?',u.id);
